@@ -6,7 +6,7 @@ Ponte stdio aberta para o MCP público do Lab019 (`https://mcp.lab019.ai/<pacote
 
 Quase todos os clientes falam HTTP remoto direto com `mcp.lab019.ai` e **não precisam** deste pacote. Use-o para:
 
-- **Planilha local de contatos:** `upload_contacts(caminho)` lê um CSV/XLSX do seu computador e o envia direto ao Lab019, sem passar milhares de linhas pelo modelo.
+- **Planilha local de contatos:** `upload_contacts(path)` lê um CSV/XLSX do seu computador e o envia direto ao Lab019, sem passar milhares de linhas pelo modelo.
 - **Claude Desktop:** o `.mcpb` de cada release instala a extensão.
 - **Clientes só stdio.**
 
@@ -32,11 +32,13 @@ Configuração em um cliente MCP (stdio):
 
 - **Login:** `LAB019_TOKEN` (token pessoal do Lab019). O token é lido a cada chamada: revogá-lo na plataforma corta a ponte na chamada seguinte. Login por OAuth virá em seguida.
 - `LAB019_MCP_URL` troca o servidor (por exemplo, uma borda local de testes).
-- **`upload_contacts`** só aparece quando o pacote oferece a ferramenta remota `create_contacts_upload`. Devolve um `upload_id` para o `create_outbound_dispatch`; validação, opt-out e bloqueio de leads são do servidor. Limite de tamanho: o menor entre o do servidor e 50 MB.
+- **`upload_contacts`** só aparece quando o pacote oferece a ferramenta remota `create_contacts_upload`. Devolve um `upload_id` para a ferramenta remota que cria ou valida o disparo; validação, opt-out e bloqueio de leads são do servidor. Limite de tamanho: o menor entre o do servidor e 50 MB.
+- **Segurança do upload:** a ponte só lê planilhas das pastas liberadas (padrão: `~/Downloads`, `~/Documents`, `~/Desktop`; `LAB019_UPLOAD_ROOTS` troca, separadas por `:`), resolve links simbólicos antes de conferir, e só envia por `PUT` para HTTPS em `lab019.ai`, `*.lab019.ai`, `*.amazonaws.com` ou o próprio servidor MCP (`LAB019_UPLOAD_HOSTS` acrescenta hosts, separados por vírgula). Sem redirecionamento, sem o token do Lab019 e só com os cabeçalhos `Content-Type`, `Content-MD5` e `x-amz-*`.
+- `LAB019_MCP_URL` precisa ser `https` (`http` só em localhost): o token nunca vai em texto claro.
 
 ## Claude Desktop (.mcpb)
 
-Baixe o `lab019-mcp-<versão>.mcpb` do release, abra com o Claude Desktop, informe o token e o pacote. O arquivo é gerado no CI por `./scripts/pack-mcpb.sh`.
+Baixe o `lab019-mcp-<versão>.mcpb` do release, abra com o Claude Desktop, informe o token e o pacote (opcionalmente, as pastas liberadas para envio). O arquivo é gerado no CI por `./scripts/pack-mcpb.sh`.
 
 ## Desenvolvimento
 

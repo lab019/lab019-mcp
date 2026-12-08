@@ -3,6 +3,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { envTokenProvider } from "./auth.js";
 import { createBridge } from "./bridge.js";
 import { connectRemote, DEFAULT_BASE_URL } from "./remote.js";
+import { uploadHostsFromEnv } from "./upload.js";
 import { VERSION } from "./version.js";
 
 const USAGE = `lab019-mcp ${VERSION}
@@ -24,10 +25,22 @@ async function main(): Promise<void> {
   }
   const pkg = args[0] as string;
   const baseUrl = process.env.LAB019_MCP_URL?.trim() || DEFAULT_BASE_URL;
+  if (new URL(baseUrl).hostname !== new URL(DEFAULT_BASE_URL).hostname) {
+    process.stderr.write(`lab019-mcp: aviso: usando o servidor ${new URL(baseUrl).host}, não o padrão do Lab019.\n`);
+  }
   const remote = await connectRemote({ baseUrl, pkg, tokens: envTokenProvider() });
-  const server = createBridge({ remote });
+  const server = createBridge({ remote, upload: { baseUrl, allowedHosts: uploadHostsFromEnv() } });
   await server.connect(new StdioServerTransport());
+  let closing = false;
+  remote.onclose = () => {
+    if (closing) return;
+    // conexão com o Lab019 perdida: sai com erro para o cliente MCP relançar a ponte
+    process.stderr.write("lab019-mcp: a conexão com o Lab019 foi encerrada.\n");
+    process.exit(1);
+  };
+  remote.onerror = (error) => process.stderr.write(`lab019-mcp: ${error.message}\n`);
   const shutdown = async () => {
+    closing = true;
     await server.close().catch(() => undefined);
     await remote.close().catch(() => undefined);
     process.exit(0);

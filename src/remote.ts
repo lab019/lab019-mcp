@@ -17,7 +17,12 @@ export function remoteUrl(baseUrl: string, pkg: string): URL {
   if (!/^[a-z0-9][a-z0-9_-]*$/i.test(pkg)) {
     throw new Error(`Nome de pacote inválido: ${JSON.stringify(pkg)}`);
   }
-  return new URL(`${baseUrl.replace(/\/+$/, "")}/${pkg}`);
+  const url = new URL(`${baseUrl.replace(/\/+$/, "")}/${pkg}`);
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && local)) {
+    throw new Error("O servidor do Lab019 precisa ser https (http só em localhost): o token não vai em texto claro.");
+  }
+  return url;
 }
 
 /** `fetch` que injeta `Authorization: Bearer` lido na hora de cada chamada. */

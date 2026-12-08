@@ -1,23 +1,23 @@
 /**
- * Fonte do token do Lab019. A ponte pergunta a cada chamada HTTP (nunca guarda em memória),
- * então revogar o token na plataforma corta a ponte na chamada seguinte e uma fonte nova
- * (OAuth, chaveiro) entra aqui sem mexer no resto.
+ * Source of the Lab019 token. The bridge asks on every HTTP call (it never keeps the token in memory),
+ * so revoking the token on the platform cuts the bridge on the next call, and a new source
+ * (OAuth, keychain) plugs in here without touching anything else.
  */
 export interface TokenProvider {
-  /** Token pessoal ou de acesso vigente; `undefined` se não há login. */
+  /** The current personal or access token; `undefined` if there is no login. */
   getToken(): Promise<string | undefined> | string | undefined;
 }
 
 export class MissingTokenError extends Error {
   constructor() {
     super(
-      "Sem login do Lab019: defina LAB019_TOKEN com o token pessoal do MCP, criado na sua conta do Lab019.",
+      "Not signed in to Lab019: set LAB019_TOKEN to the MCP personal token created in your Lab019 account.",
     );
     this.name = "MissingTokenError";
   }
 }
 
-/** Login por `LAB019_TOKEN` (token pessoal da fase 1), lido do ambiente a cada uso. */
+/** Login by `LAB019_TOKEN` (the phase 1 personal token), read from the environment on every use. */
 export function envTokenProvider(env: NodeJS.ProcessEnv = process.env): TokenProvider {
   return {
     getToken: () => {

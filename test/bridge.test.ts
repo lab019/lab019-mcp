@@ -18,29 +18,29 @@ async function bridge(options: Parameters<typeof startBridgeClient>[1] = {}) {
   return started.client;
 }
 
-describe("repasse ao remoto", () => {
-  // Critério: a ponte não tem nenhuma lista de ferramentas nem regra fixa no código; ferramenta nova no remoto
-  // aparece sem nova versão do pacote.
-  it("lista e chama ao vivo o que o remoto tem, inclusive ferramenta nova, e repassa prompts, sem regra local", async () => {
+describe("forwarding to the remote", () => {
+  // Criterion: the bridge has no tool list or fixed rule in the code; a new remote tool
+  // shows up without a new release of the package.
+  it("lists and calls what the remote has live, including a new tool, and forwards prompts, with no local rule", async () => {
     edge = await startFakeEdge();
-    const client = await bridge({ pkg: "campanhas" });
+    const client = await bridge({ pkg: "campaigns" });
     expect((await client.listTools()).tools.map((t) => t.name)).toEqual(["ping"]);
-    edge.addTool("nova_do_remoto");
-    expect((await client.listTools()).tools.map((t) => t.name).sort()).toEqual(["nova_do_remoto", "ping"]);
+    edge.addTool("new_remote_tool");
+    expect((await client.listTools()).tools.map((t) => t.name).sort()).toEqual(["new_remote_tool", "ping"]);
 
-    expect((await client.callTool({ name: "nova_do_remoto", arguments: {} })).content).toEqual([
-      { type: "text", text: "nova_do_remoto" },
+    expect((await client.callTool({ name: "new_remote_tool", arguments: {} })).content).toEqual([
+      { type: "text", text: "new_remote_tool" },
     ]);
-    expect((await client.callTool({ name: "ping", arguments: { text: "oi" } })).content).toEqual([
-      { type: "text", text: "pong:oi" },
+    expect((await client.callTool({ name: "ping", arguments: { text: "hi" } })).content).toEqual([
+      { type: "text", text: "pong:hi" },
     ]);
-    expect((await client.listPrompts()).prompts.map((p) => p.name)).toEqual(["saudacao"]);
-    expect((await client.getPrompt({ name: "saudacao" })).messages[0]?.content).toEqual({ type: "text", text: "oi" });
-    expect(edge.seen.paths.every((p) => p === "/campanhas")).toBe(true);
+    expect((await client.listPrompts()).prompts.map((p) => p.name)).toEqual(["greeting"]);
+    expect((await client.getPrompt({ name: "greeting" })).messages[0]?.content).toEqual({ type: "text", text: "hi" });
+    expect(edge.seen.paths.every((p) => p === "/campaigns")).toBe(true);
   });
 
-  // Mesmo critério, caso de borda: tools/list paginado e remoto que já tem `upload_contacts`.
-  it("decide a ferramenta de upload pelo catálogo inteiro e a anexa só na última página", async () => {
+  // Same criterion, edge case: a paginated tools/list and a remote that already has `upload_contacts`.
+  it("decides on the upload tool from the whole catalog and attaches it only on the last page", async () => {
     const tool = (name: string) => ({ name, inputSchema: { type: "object" as const } });
     const pages: Record<string, { tools: ReturnType<typeof tool>[]; nextCursor?: string }> = {
       first: { tools: [tool("a")], nextCursor: "second" },
@@ -53,7 +53,7 @@ describe("repasse ao remoto", () => {
       request: async (req: { method: string; params?: { cursor?: string; name?: string } }) => {
         if (req.method === "tools/call") {
           calls.push(req.params?.name ?? "");
-          return { content: [{ type: "text", text: "remoto" }] };
+          return { content: [{ type: "text", text: "remote" }] };
         }
         return pages[req.params?.cursor ?? "first"];
       },
@@ -73,25 +73,25 @@ describe("repasse ao remoto", () => {
     pages.second = { tools: [tool("create_contacts_upload"), tool("upload_contacts")] };
     const owned = await client.listTools({ cursor: "second" });
     expect(owned.tools.filter((t) => t.name === "upload_contacts")).toHaveLength(1);
-    await client.callTool({ name: "upload_contacts", arguments: {} }); // o remoto é dono: ele atende
+    await client.callTool({ name: "upload_contacts", arguments: {} }); // the remote owns it: it answers
     expect(calls).toEqual(["upload_contacts"]);
   });
 
-  // Critério: revogar o token na plataforma corta a ponte na chamada seguinte.
-  it("lê o token a cada chamada e revogar o token corta a ponte na chamada seguinte, com mensagem clara", async () => {
+  // Criterion: revoking the token on the platform cuts the bridge on the next call.
+  it("reads the token on every call and revoking it cuts the bridge on the next call, with a clear message", async () => {
     edge = await startFakeEdge();
-    edge.validTokens.add("tok-novo");
+    edge.validTokens.add("tok-new");
     let current = "tok-ok";
     const client = await bridge({ token: () => current });
     await client.callTool({ name: "ping", arguments: {} });
-    current = "tok-novo";
+    current = "tok-new";
     await client.callTool({ name: "ping", arguments: {} });
-    expect(edge.seen.authorization.at(-1)).toBe("Bearer tok-novo");
+    expect(edge.seen.authorization.at(-1)).toBe("Bearer tok-new");
 
-    edge.validTokens.delete("tok-novo");
+    edge.validTokens.delete("tok-new");
     const revoked = client.callTool({ name: "ping", arguments: {} });
-    await expect(revoked).rejects.toThrow(/inválido, revogado ou ausente/);
-    await expect(revoked).rejects.not.toThrow(/tok-novo/);
-    await expect(client.listTools()).rejects.toThrow(/revogado/);
+    await expect(revoked).rejects.toThrow(/invalid, revoked or missing/);
+    await expect(revoked).rejects.not.toThrow(/tok-new/);
+    await expect(client.listTools()).rejects.toThrow(/revoked/);
   });
 });

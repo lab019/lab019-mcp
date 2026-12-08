@@ -2,9 +2,9 @@
   "manifest_version": "0.3",
   "name": "lab019-mcp",
   "display_name": "Lab019",
-  "version": "0.1.1",
-  "description": "Ferramentas do Lab019 no Claude Desktop: o mesmo que mcp.lab019.ai, com envio de planilha de contatos direto do seu computador.",
-  "long_description": "Ponte aberta para o MCP público do Lab019. Ela repassa tudo ao servidor (mcp.lab019.ai) e não guarda regra nem lista de ferramentas; ferramentas novas aparecem sozinhas. Faz login com o token pessoal do Lab019 e traz o `upload_contacts`, que envia uma planilha CSV/XLSX do seu computador sem passar o conteúdo pelo modelo.",
+  "version": "0.2.0",
+  "description": "Lab019 tools in Claude Desktop: the same as mcp.lab019.ai, plus uploading a contact spreadsheet straight from your computer.",
+  "long_description": "Open bridge to Lab019's public MCP server. It forwards everything to the server (mcp.lab019.ai) and keeps no rules or tool list; new tools appear on their own. It signs in with your Lab019 personal token and adds `upload_contacts`, which uploads a CSV/XLSX spreadsheet from your computer without passing its content through the model.",
   "author": {
     "name": "Lab019",
     "url": "https://lab019.ai"
@@ -32,22 +32,22 @@
   "user_config": {
     "token": {
       "type": "string",
-      "title": "Token pessoal do Lab019",
-      "description": "Crie o token pessoal do MCP na sua conta do Lab019. Fica guardado no chaveiro do sistema.",
+      "title": "Lab019 personal token",
+      "description": "Create the MCP personal token in your Lab019 account. It is kept in the system keychain.",
       "sensitive": true,
       "required": true
     },
     "package": {
       "type": "string",
-      "title": "Pacote de ferramentas",
-      "description": "Qual pacote do Lab019 usar (por exemplo, campanhas).",
-      "default": "campanhas",
+      "title": "Tool package",
+      "description": "Which Lab019 package to use (for example, campaigns).",
+      "default": "campaigns",
       "required": true
     },
     "upload_roots": {
       "type": "string",
-      "title": "Pastas liberadas para envio (opcional)",
-      "description": "Pastas de onde o upload_contacts pode ler planilhas, separadas por ':' (Windows ';'). Vazio: Downloads, Documents e Desktop.",
+      "title": "Folders allowed for upload (optional)",
+      "description": "Folders upload_contacts may read spreadsheets from, separated by ':' (Windows ';'). Empty: Downloads, Documents and Desktop.",
       "required": false,
       "default": ""
     }

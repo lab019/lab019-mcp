@@ -5,17 +5,17 @@ import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { CallToolResultSchema, type CallToolResult, type Tool } from "@modelcontextprotocol/sdk/types.js";
 import { describeRemoteError } from "./errors.js";
 
-/** Única ferramenta própria da ponte: manda a planilha direto ao servidor, sem passar pelo modelo. */
+/** The bridge's only own tool: sends the spreadsheet straight to the server, without passing through the model. */
 export const UPLOAD_TOOL_NAME = "upload_contacts";
-/** Ferramenta REMOTA que cria a URL de upload assinada; a ponte só anuncia o upload se o remoto a tiver. */
+/** REMOTE tool that creates the signed upload URL; the bridge only advertises the upload if the remote has it. */
 export const UPLOAD_URL_TOOL = "create_contacts_upload";
-/** Teto local de segurança; o limite de verdade vem do servidor (`max_bytes`), vale o menor. */
+/** Local safety cap; the real limit comes from the server (`max_bytes`), and the lower one wins. */
 export const LOCAL_MAX_BYTES = 50 * 1024 * 1024;
 const REMOTE_TIMEOUT_MS = 60 * 1000;
 const PUT_TIMEOUT_MS = 5 * 60 * 1000;
-/** Cabeçalhos que o remoto pode pedir no PUT assinado (nunca Authorization, Host etc.). */
+/** Headers the remote may ask for on the signed PUT (never Authorization, Host, etc.). */
 const ALLOWED_HEADER = /^(content-type|content-md5|x-amz-[a-z0-9-]+)$/i;
-/** Hospedagens aceitas para a URL de upload além do próprio host do servidor MCP. */
+/** Hosts accepted for the upload URL besides the MCP server's own host. */
 const DEFAULT_UPLOAD_HOSTS = ["lab019.ai", "*.lab019.ai", "*.amazonaws.com"];
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -26,26 +26,26 @@ const CONTENT_TYPES: Record<string, string> = {
 export interface UploadOptions {
   fetchImpl?: typeof fetch;
   maxBytes?: number;
-  /** Servidor MCP (para aceitar a URL de upload no mesmo host, inclusive http em localhost nos testes). */
+  /** MCP server (to accept the upload URL on the same host, including http on localhost in tests). */
   baseUrl?: string;
-  /** Pastas de onde a ponte pode ler (padrão: Downloads, Documents e Desktop; `LAB019_UPLOAD_ROOTS` troca). */
+  /** Folders the bridge may read from (default: Downloads, Documents and Desktop; `LAB019_UPLOAD_ROOTS` replaces them). */
   allowedRoots?: string[];
-  /** Hosts extras aceitos para a URL de upload (`LAB019_UPLOAD_HOSTS`, separados por vírgula). */
+  /** Extra hosts accepted for the upload URL (`LAB019_UPLOAD_HOSTS`, comma-separated). */
   allowedHosts?: string[];
 }
 
 export const uploadContactsTool: Tool = {
   name: UPLOAD_TOOL_NAME,
   description:
-    "Envia uma planilha de contatos (CSV ou XLSX) do computador da pessoa direto ao Lab019, sem passar o conteúdo pelo modelo. " +
-    "Devolve um `upload_id` para usar na ferramenta remota que cria ou valida o disparo. " +
-    "Só lê arquivos das pastas liberadas (por padrão Downloads, Documents e Desktop).",
+    "Uploads a contact spreadsheet (CSV or XLSX) from the person's computer straight to Lab019, without passing the content through the model. " +
+    "Returns an `upload_id` to use in the remote tool that creates or validates the dispatch. " +
+    "Only reads files from the allowed folders (by default Downloads, Documents and Desktop).",
   inputSchema: {
     type: "object",
     properties: {
       path: {
         type: "string",
-        description: "Caminho do arquivo .csv ou .xlsx neste computador (aceita ~ no início).",
+        description: "Path of the .csv or .xlsx file on this computer (a leading ~ is accepted).",
       },
     },
     required: ["path"],
@@ -63,7 +63,7 @@ function expandPath(path: string): string {
 }
 
 export function defaultRoots(env: NodeJS.ProcessEnv = process.env): string[] {
-  // `${user_config...}` literal = o cliente não substituiu o campo vazio: vale o padrão
+  // a literal `${user_config...}` means the client did not substitute the empty field: use the default
   const configured = env.LAB019_UPLOAD_ROOTS?.split(delimiter)
     .map((p) => p.trim())
     .filter((p) => p && !p.startsWith("${"));
@@ -82,7 +82,7 @@ async function isInsideAllowedRoots(real: string, roots: string[]): Promise<bool
     try {
       if (insideRoot(real, await realpath(root))) return true;
     } catch {
-      // pasta que não existe neste computador: ignora
+      // a folder that does not exist on this computer: ignore
     }
   }
   return false;
@@ -99,11 +99,11 @@ function clip(text: string): string {
   return text.length > 300 ? `${text.slice(0, 300)}…` : text;
 }
 
-/** Lê o resultado de `create_contacts_upload`: `structuredContent` ou JSON no primeiro texto. */
+/** Parses the result of `create_contacts_upload`: `structuredContent` or JSON in the first text. */
 function parseTicket(result: CallToolResult): UploadTicket | string {
   if (result.isError) {
     const text = result.content.find((c) => c.type === "text");
-    return text && "text" in text ? clip(text.text) : "O Lab019 recusou o upload.";
+    return text && "text" in text ? clip(text.text) : "Lab019 refused the upload.";
   }
   let data: unknown = result.structuredContent;
   if (!data) {
@@ -120,10 +120,10 @@ function parseTicket(result: CallToolResult): UploadTicket | string {
   const url = d?.upload_url;
   const id = d?.upload_id;
   if (typeof url !== "string" || typeof id !== "string") {
-    return "Resposta inesperada do Lab019 ao criar o upload (faltam upload_url e upload_id).";
+    return "Unexpected response from Lab019 when creating the upload (upload_url and upload_id are missing).";
   }
   if (d?.method !== undefined && String(d.method).toUpperCase() !== "PUT") {
-    return "O Lab019 pediu um método de envio que a ponte não aceita; recusei por segurança.";
+    return "Lab019 asked for an upload method the bridge does not accept; refused for safety.";
   }
   const headers: Record<string, string> = {};
   if (d?.headers && typeof d.headers === "object") {
@@ -150,7 +150,7 @@ function hostMatches(hostname: string, pattern: string): boolean {
   return p.startsWith("*.") ? h.endsWith(p.slice(1)) : h === p;
 }
 
-/** A URL de upload vem do remoto: só vale para https em host conhecido (ou o próprio servidor MCP). */
+/** The upload URL comes from the remote: only https on a known host (or the MCP server itself) is accepted. */
 function checkUploadUrl(target: URL, options: UploadOptions): string | undefined {
   let baseHost: string | undefined;
   try {
@@ -160,10 +160,10 @@ function checkUploadUrl(target: URL, options: UploadOptions): string | undefined
   }
   const sameAsServer = baseHost !== undefined && target.hostname === baseHost;
   const secure = target.protocol === "https:" || (target.protocol === "http:" && sameAsServer && isLocalHost(target.hostname));
-  if (!secure) return "A URL de upload não é HTTPS; recusei por segurança.";
+  if (!secure) return "The upload URL is not HTTPS; refused for safety.";
   const hosts = [...DEFAULT_UPLOAD_HOSTS, ...(options.allowedHosts ?? [])];
   if (!sameAsServer && !hosts.some((h) => hostMatches(target.hostname, h))) {
-    return `O Lab019 devolveu um endereço de upload desconhecido (${target.hostname}); recusei por segurança.`;
+    return `Lab019 returned an unknown upload address (${target.hostname}); refused for safety.`;
   }
   return undefined;
 }
@@ -177,28 +177,28 @@ async function readAllowedFile(file: string, options: UploadOptions, localMax: n
   try {
     real = await realpath(file);
   } catch {
-    return { error: "Não encontrei o arquivo no caminho informado." };
+    return { error: "I could not find a file at that path." };
   }
   const roots = options.allowedRoots ?? defaultRoots();
   if (!(await isInsideAllowedRoots(real, roots))) {
     return {
       error:
-        "Este arquivo está fora das pastas liberadas para envio (Downloads, Documents e Desktop). " +
-        "Mova a planilha para uma delas ou libere outra pasta com LAB019_UPLOAD_ROOTS.",
+        "This file is outside the folders allowed for upload (Downloads, Documents and Desktop). " +
+        "Move the spreadsheet into one of them or allow another folder with LAB019_UPLOAD_ROOTS.",
     };
   }
   let handle;
   try {
     handle = await open(real, "r");
     const info = await handle.stat();
-    if (!info.isFile()) return { error: "O caminho informado não é um arquivo." };
-    if (info.size === 0) return { error: "O arquivo está vazio." };
-    if (info.size > localMax) return { error: `Arquivo grande demais (${info.size} bytes; limite local ${localMax}).` };
+    if (!info.isFile()) return { error: "The given path is not a file." };
+    if (info.size === 0) return { error: "The file is empty." };
+    if (info.size > localMax) return { error: `File too large (${info.size} bytes; local limit ${localMax}).` };
     const body = await handle.readFile();
-    if (body.length !== info.size) return { error: "O arquivo mudou durante a leitura; tente de novo." };
+    if (body.length !== info.size) return { error: "The file changed while being read; try again." };
     return { body };
   } catch {
-    return { error: "Não consegui ler o arquivo." };
+    return { error: "Could not read the file." };
   } finally {
     await handle?.close().catch(() => undefined);
   }
@@ -210,10 +210,10 @@ export async function runUploadContacts(
   options: UploadOptions = {},
 ): Promise<CallToolResult> {
   const path = args.path;
-  if (typeof path !== "string" || !path.trim()) return fail("Informe o `path` do arquivo.");
+  if (typeof path !== "string" || !path.trim()) return fail("Provide the file `path`.");
   const file = expandPath(path.trim());
   const contentType = CONTENT_TYPES[extname(file).toLowerCase()];
-  if (!contentType) return fail("Só CSV (.csv) e Excel (.xlsx) são aceitos.");
+  if (!contentType) return fail("Only CSV (.csv) and Excel (.xlsx) files are accepted.");
 
   const read = await readAllowedFile(file, options, options.maxBytes ?? LOCAL_MAX_BYTES);
   if ("error" in read) return fail(read.error as string);
@@ -239,14 +239,14 @@ export async function runUploadContacts(
   const ticket = parseTicket(ticketResult);
   if (typeof ticket === "string") return fail(ticket);
   if (ticket.maxBytes !== undefined && size > ticket.maxBytes) {
-    return fail(`Arquivo acima do limite do Lab019 (${size} bytes; limite ${ticket.maxBytes}).`);
+    return fail(`File above Lab019's limit (${size} bytes; limit ${ticket.maxBytes}).`);
   }
 
   let target: URL;
   try {
     target = new URL(ticket.uploadUrl);
   } catch {
-    return fail("O Lab019 devolveu uma URL de upload inválida.");
+    return fail("Lab019 returned an invalid upload URL.");
   }
   const refused = checkUploadUrl(target, options);
   if (refused) return fail(refused);
@@ -254,8 +254,8 @@ export async function runUploadContacts(
   const doFetch = options.fetchImpl ?? fetch;
   let response: Response;
   try {
-    // A URL é assinada: o token do Lab019 NUNCA vai junto (o armazenamento não é o Lab019).
-    // Redirecionamento seria o corpo indo para outro host: recusado.
+    // The URL is signed: the Lab019 token NEVER goes along (the storage is not Lab019).
+    // A redirect would send the body to another host: refused.
     response = await doFetch(target, {
       method: "PUT",
       headers: { "Content-Type": contentType, ...ticket.headers },
@@ -264,9 +264,9 @@ export async function runUploadContacts(
       signal: AbortSignal.timeout(PUT_TIMEOUT_MS),
     });
   } catch {
-    return fail("O envio da planilha falhou por erro de rede; tente de novo.");
+    return fail("The spreadsheet upload failed with a network error; try again.");
   }
-  if (!response.ok) return fail(`O envio da planilha falhou (HTTP ${response.status}).`);
+  if (!response.ok) return fail(`The spreadsheet upload failed (HTTP ${response.status}).`);
 
   return {
     content: [
@@ -276,7 +276,7 @@ export async function runUploadContacts(
           upload_id: ticket.uploadId,
           file_name: basename(file),
           bytes: size,
-          next_step: "Use este upload_id na ferramenta remota que cria ou valida o disparo.",
+          next_step: "Use this upload_id in the remote tool that creates or validates the dispatch.",
         }),
       },
     ],

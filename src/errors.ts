@@ -1,19 +1,19 @@
 import { MissingTokenError } from "./auth.js";
 
-/** Mensagem curta e segura (sem token, sem URL assinada) para um erro vindo do remoto ou do transporte. */
+/** Short, safe message (no token, no signed URL) for an error coming from the remote or the transport. */
 export function describeRemoteError(error: unknown): string {
   if (isAuthError(error)) {
-    return "Token do Lab019 inválido, revogado ou ausente (HTTP 401): gere um novo token pessoal e atualize LAB019_TOKEN.";
+    return "Lab019 token invalid, revoked or missing (HTTP 401): create a new personal token and update LAB019_TOKEN.";
   }
   const message = error instanceof Error ? error.message : String(error);
-  return `Não consegui falar com o Lab019: ${message.length > 300 ? `${message.slice(0, 300)}…` : message}`;
+  return `Could not reach Lab019: ${message.length > 300 ? `${message.slice(0, 300)}…` : message}`;
 }
 
 export function isAuthError(error: unknown): boolean {
   if (error instanceof MissingTokenError) return true;
   const code = (error as { code?: unknown } | null)?.code;
-  if (code === 401) return true; // StreamableHTTPError / McpError do SDK
-  if (typeof code === "number") return false; // erro JSON-RPC do remoto que só cita 401 no texto
+  if (code === 401) return true; // StreamableHTTPError / McpError from the SDK
+  if (typeof code === "number") return false; // JSON-RPC error from the remote that merely mentions 401 in its text
   const message = error instanceof Error ? error.message : String(error);
   return /\b401\b|unauthorized|invalid_token|LAB019_TOKEN/i.test(message);
 }

@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   test:
-    name: Typecheck, testes e build
+    name: Typecheck, tests and build
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -22,10 +22,10 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - name: O tarball do npm tem o binário compilado
-        run: npm pack --dry-run --json | node -e 'const f=JSON.parse(require("fs").readFileSync(0))[0].files.map(x=>x.path); if(!f.includes("dist/cli.js")) { console.error("dist/cli.js fora do tarball"); process.exit(1) }'
+      - name: The npm tarball contains the compiled binary
+        run: npm pack --dry-run --json | node -e 'const f=JSON.parse(require("fs").readFileSync(0))[0].files.map(x=>x.path); if(!f.includes("dist/cli.js")) { console.error("dist/cli.js missing from the tarball"); process.exit(1) }'
   mcpb:
-    name: Gera o .mcpb
+    name: Build the .mcpb
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

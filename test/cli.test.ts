@@ -8,7 +8,7 @@ const CLI = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 let edge: FakeEdge;
 afterEach(async () => edge?.close());
 
-function spawn(token: string | undefined, pkg = "campanhas", url?: string) {
+function spawn(token: string | undefined, pkg = "campaigns", url?: string) {
   const env: Record<string, string> = { PATH: process.env.PATH ?? "", LAB019_MCP_URL: url ?? edge.url };
   if (token) env.LAB019_TOKEN = token;
   return new StdioClientTransport({
@@ -29,8 +29,8 @@ async function stderrOf(transport: StdioClientTransport): Promise<string> {
 }
 
 describe("cli stdio", () => {
-  // Critério: o .mcpb (o mesmo comando stdio) faz login e lista as ferramentas iguais às do remoto.
-  it("é um servidor MCP stdio que faz login com LAB019_TOKEN e lista e chama o que o remoto tem", async () => {
+  // Criterion: the .mcpb (the same stdio command) signs in and lists the same tools as the remote.
+  it("is a stdio MCP server that signs in with LAB019_TOKEN and lists and calls what the remote has", async () => {
     edge = await startFakeEdge({ withUploadTool: true });
     const client = new Client({ name: "t", version: "0" }, { capabilities: {} });
     await client.connect(spawn("tok-ok"));
@@ -44,13 +44,13 @@ describe("cli stdio", () => {
     await client.close();
   }, 30_000);
 
-  // Mesmo critério, caso de borda: sem login, pacote inválido e servidor http fora do localhost.
-  it("sem token, com pacote inválido ou servidor http remoto termina com erro claro no stderr", async () => {
+  // Same criterion, edge case: no login, an invalid package and an http server outside localhost.
+  it("without a token, with an invalid package or a remote http server it exits with a clear error on stderr", async () => {
     edge = await startFakeEdge();
     const cases: [string | undefined, string, string | undefined, RegExp][] = [
-      [undefined, "campanhas", undefined, /LAB019_TOKEN/],
-      ["tok-ok", "../admin", undefined, /pacote inválido/],
-      ["tok-ok", "campanhas", "http://exemplo.com", /https/],
+      [undefined, "campaigns", undefined, /LAB019_TOKEN/],
+      ["tok-ok", "../admin", undefined, /Invalid package name/],
+      ["tok-ok", "campaigns", "http://example.com", /https/],
     ];
     for (const [token, pkg, url, pattern] of cases) {
       const client = new Client({ name: "t", version: "0" }, { capabilities: {} });

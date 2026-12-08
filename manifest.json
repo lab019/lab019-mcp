@@ -2,9 +2,9 @@
   "manifest_version": "0.3",
   "name": "lab019-mcp",
   "display_name": "Lab019",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Lab019 tools in Claude Desktop: the same as mcp.lab019.ai, plus uploading a contact spreadsheet straight from your computer.",
-  "long_description": "Open bridge to Lab019's public MCP server. It forwards everything to the server (mcp.lab019.ai) and keeps no rules or tool list; new tools appear on their own. It signs in with your Lab019 personal token and adds `upload_contacts`, which uploads a CSV/XLSX spreadsheet from your computer without passing its content through the model.",
+  "long_description": "Open bridge to Lab019's public MCP server. It forwards the packages you choose (one or several) to the server (mcp.lab019.ai) and keeps no rules or tool list; new tools appear on their own. It signs in with your Lab019 personal token and adds `upload_contacts`, which uploads a CSV/XLSX spreadsheet from your computer without passing its content through the model.",
   "author": {
     "name": "Lab019",
     "url": "https://lab019.ai"
@@ -39,8 +39,8 @@
     },
     "package": {
       "type": "string",
-      "title": "Tool package",
-      "description": "Which Lab019 package to use (for example, campaigns).",
+      "title": "Tool package(s)",
+      "description": "Which Lab019 package to use (for example, campaigns). Several packages: separate them with commas (campaigns,builder). Packages: campaigns, builder, channels, voice, attendance, knowledge, data, content, routines, account, essentials.",
       "default": "campaigns",
       "required": true
     },

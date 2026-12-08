@@ -1,3 +1,6 @@
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, describe, expect, it } from "vitest";
@@ -93,5 +96,64 @@ describe("forwarding to the remote", () => {
     await expect(revoked).rejects.toThrow(/invalid, revoked or missing/);
     await expect(revoked).rejects.not.toThrow(/tok-new/);
     await expect(client.listTools()).rejects.toThrow(/revoked/);
+  });
+});
+
+describe("several packages in one connection", () => {
+  const packages = { campaigns: ["send_campaign"], builder: ["create_specialist"], data: ["list_records"] };
+
+  // Criterion: several packages in one connection, each call going to the package that owns the tool.
+  it("lists the tools of every package once, routes each call to its owner and keeps the first package on a repeated name", async () => {
+    edge = await startFakeEdge({ packages });
+    const client = await bridge({ pkgs: ["campaigns", "builder", "data"] });
+
+    const names = (await client.listTools()).tools.map((t) => t.name);
+    expect(names.sort()).toEqual(["create_specialist", "list_records", "ping", "send_campaign"]);
+    expect(names.filter((n) => n === "ping")).toHaveLength(1);
+
+    const answer = async (name: string) => (await client.callTool({ name, arguments: {} })).content;
+    expect(await answer("create_specialist")).toEqual([{ type: "text", text: "builder:create_specialist" }]);
+    expect(await answer("list_records")).toEqual([{ type: "text", text: "data:list_records" }]);
+    expect(await answer("ping")).toEqual([{ type: "text", text: "pong:campaigns" }]); // first package listed wins
+    await expect(client.callTool({ name: "nope", arguments: {} })).rejects.toThrow(/Unknown tool: nope/);
+    // tools only: prompts are not combined
+    await expect(client.listPrompts()).rejects.toThrow();
+  });
+
+  // Same criterion, edge case: a package that fails on connect, a revoked token and a tool added later.
+  it("fails the whole start when one package is unknown, picks up a tool added later and cuts all on a revoked token", async () => {
+    edge = await startFakeEdge({ packages });
+    await expect(startBridgeClient(edge, { pkgs: ["campaigns", "ghost"] })).rejects.toThrow(/Unknown package "ghost"/);
+
+    const client = await bridge({ pkgs: ["campaigns", "builder"] });
+    await client.listTools();
+    edge.validTokens.clear();
+    await expect(client.callTool({ name: "send_campaign", arguments: {} })).rejects.toThrow(/invalid, revoked or missing/);
+    await expect(client.listTools()).rejects.toThrow(/revoked/);
+  });
+
+  // Criterion: the local upload keeps working when only one of the packages has the remote upload tool.
+  it("offers upload_contacts once, and its upload goes through the package that has the remote upload tool", async () => {
+    edge = await startFakeEdge({ packages, withUploadTool: true });
+    const client = await bridge({ pkgs: ["builder", "campaigns"] });
+    const names = (await client.listTools()).tools.map((t) => t.name);
+    expect(names.filter((n) => n === "upload_contacts")).toHaveLength(1);
+    const dir = await mkdtemp(join(tmpdir(), "lab019-multi-"));
+    const file = join(dir, "contacts.csv");
+    await writeFile(file, "name,phone\nAna,+5511999990000\n");
+    const result = await client.callTool({ name: "upload_contacts", arguments: { path: file } });
+    expect(result.isError).toBeFalsy();
+    expect(edge.seen.uploadArgs).toHaveLength(1);
+  });
+});
+
+describe("unknown package", () => {
+  // Criterion: an unknown package gives a clear error in English, naming it and the known ones.
+  it("answers 404 with the package name and the known packages, with no token in the message", async () => {
+    edge = await startFakeEdge({ packages: { campaigns: [] } });
+    const failure = startBridgeClient(edge, { pkg: "campaign" });
+    await expect(failure).rejects.toThrow(/Unknown package "campaign"/);
+    await expect(failure).rejects.toThrow(/Known packages: campaigns, builder, channels/);
+    await expect(failure).rejects.not.toThrow(/tok-ok/);
   });
 });

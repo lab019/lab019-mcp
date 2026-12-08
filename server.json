@@ -6,12 +6,12 @@
     "url": "https://github.com/lab019/lab019-mcp",
     "source": "github"
   },
-  "version": "0.2.1",
+  "version": "0.3.0",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "lab019-mcp",
-      "version": "0.2.1",
+      "version": "0.3.0",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"
@@ -20,13 +20,23 @@
         {
           "type": "positional",
           "valueHint": "package",
-          "description": "Lab019 tool package to forward: campaigns or builder.",
+          "description": "Lab019 tool package to forward (one or more, space separated): campaigns, builder, channels, voice, attendance, knowledge, data, content, routines, account, essentials.",
           "isRequired": true,
           "default": "campaigns",
           "choices": [
             "campaigns",
-            "builder"
-          ]
+            "builder",
+            "channels",
+            "voice",
+            "attendance",
+            "knowledge",
+            "data",
+            "content",
+            "routines",
+            "account",
+            "essentials"
+          ],
+          "isRepeated": true
         }
       ],
       "environmentVariables": [

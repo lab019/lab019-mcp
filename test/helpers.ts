@@ -13,20 +13,20 @@ import type { UploadOptions } from "../src/upload.js";
 export interface FakeEdge {
   url: string;
   uploadUrl: string;
-  /** tokens aceitos; remover um simula revogação */
+  /** accepted tokens; removing one simulates revocation */
   validTokens: Set<string>;
   seen: {
     authorization: (string | undefined)[];
     paths: string[];
     uploads: { auth?: string; type?: string; body: Buffer }[];
-    /** argumentos recebidos por `create_contacts_upload` */
+    /** arguments received by `create_contacts_upload` */
     uploadArgs: Record<string, unknown>[];
-    /** argumentos recebidos pelas ferramentas de disparo */
+    /** arguments received by the dispatch tools */
     dispatchArgs: Record<string, unknown>[];
   };
-  /** campos que substituem os do ticket devolvido por `create_contacts_upload` (testes de resposta hostil) */
+  /** fields that override the ticket returned by `create_contacts_upload` (hostile-response tests) */
   ticketOverride: Record<string, unknown>;
-  /** status HTTP do "armazenamento" (padrão 200); 307 redireciona para outro host */
+  /** HTTP status of the "storage" (default 200); 307 redirects to another host */
   storageStatus: number;
   addTool(name: string): void;
   close(): Promise<void>;
@@ -40,7 +40,7 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
   });
 }
 
-/** Borda fake: um MCP remoto stateless com token Bearer, mais um "armazenamento" de URL assinada. */
+/** Fake edge: a stateless remote MCP with a Bearer token, plus a signed-URL "storage". */
 export async function startFakeEdge(opts: { withUploadTool?: boolean } = {}): Promise<FakeEdge> {
   const validTokens = new Set<string>(["tok-ok"]);
   const seen: FakeEdge["seen"] = { authorization: [], paths: [], uploads: [], uploadArgs: [], dispatchArgs: [] };
@@ -51,16 +51,16 @@ export async function startFakeEdge(opts: { withUploadTool?: boolean } = {}): Pr
 
   const buildServer = () => {
     const mcp = new McpServer({ name: "fake-edge", version: "1.0.0" });
-    mcp.tool("ping", "responde pong", { text: z.string().optional() }, async ({ text }) => ({
+    mcp.tool("ping", "replies pong", { text: z.string().optional() }, async ({ text }) => ({
       content: [{ type: "text", text: `pong:${text ?? ""}` }],
     }));
     for (const name of extraTools) {
-      mcp.tool(name, `ferramenta ${name}`, async () => ({ content: [{ type: "text", text: name }] }));
+      mcp.tool(name, `tool ${name}`, async () => ({ content: [{ type: "text", text: name }] }));
     }
     if (opts.withUploadTool) {
       mcp.tool(
         "create_contacts_upload",
-        "cria a URL de upload",
+        "creates the upload URL",
         { filename: z.string(), size_bytes: z.number(), content_type: z.string() },
         async (args) => {
           seen.uploadArgs.push(args);
@@ -76,9 +76,9 @@ export async function startFakeEdge(opts: { withUploadTool?: boolean } = {}): Pr
           };
         },
       );
-      // disparo: a lista vem por upload_id; o "servidor" conta as linhas do que o armazenamento recebeu
+      // dispatch: the list comes by upload_id; the "server" counts the rows of what the storage received
       for (const name of ["validate_outbound_dispatch", "create_outbound_dispatch"]) {
-        mcp.tool(name, "disparo", { journey_id: z.string(), upload_id: z.string() }, async (args) => {
+        mcp.tool(name, "dispatch", { journey_id: z.string(), upload_id: z.string() }, async (args) => {
           seen.dispatchArgs.push({ tool: name, ...args });
           const body = seen.uploads.at(-1)?.body.toString() ?? "";
           const valid = body.split("\n").filter(Boolean).length - 1;
@@ -96,9 +96,9 @@ export async function startFakeEdge(opts: { withUploadTool?: boolean } = {}): Pr
     const url = new URL(req.url ?? "/", "http://x");
     if (url.pathname.startsWith("/storage/")) {
       const upload = { auth: req.headers.authorization, type: req.headers["content-type"], body: await readBody(req) };
-      if (state.storageStatus === 200) seen.uploads.push(upload); // só o que o armazenamento aceitou
+      if (state.storageStatus === 200) seen.uploads.push(upload); // only what the storage accepted
       if (state.storageStatus === 307) {
-        res.writeHead(307, { Location: "https://exemplo.invalid/outro" }).end();
+        res.writeHead(307, { Location: "https://example.invalid/other" }).end();
         return;
       }
       res.writeHead(state.storageStatus).end();
@@ -145,14 +145,14 @@ export async function startFakeEdge(opts: { withUploadTool?: boolean } = {}): Pr
   };
 }
 
-/** Cliente MCP de teste conectado à ponte (em memória), que por sua vez fala com a borda fake. */
+/** Test MCP client connected to the bridge (in memory), which in turn talks to the fake edge. */
 export async function startBridgeClient(
   edge: FakeEdge,
   options: { pkg?: string; token?: () => string | undefined; upload?: UploadOptions } = {},
 ): Promise<{ client: Client; close: () => Promise<void> }> {
   const remote = await connectRemote({
     baseUrl: edge.url,
-    pkg: options.pkg ?? "campanhas",
+    pkg: options.pkg ?? "campaigns",
     tokens: { getToken: options.token ?? (() => "tok-ok") },
   });
   const bridge = createBridge({

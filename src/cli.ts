@@ -8,10 +8,10 @@ import { VERSION } from "./version.js";
 
 const USAGE = `lab019-mcp ${VERSION}
 
-Uso: npx lab019-mcp <pacote>
+Usage: npx lab019-mcp <package>
 
-Repassa o pacote de ferramentas do Lab019 (https://mcp.lab019.ai/<pacote>) para clientes MCP stdio.
-Login: defina LAB019_TOKEN com o token pessoal. LAB019_MCP_URL troca o servidor (testes locais).`;
+Forwards a Lab019 tool package (https://mcp.lab019.ai/<package>) to stdio MCP clients.
+Login: set LAB019_TOKEN to your personal token. LAB019_MCP_URL switches the server (local tests).`;
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
@@ -26,7 +26,7 @@ async function main(): Promise<void> {
   const pkg = args[0] as string;
   const baseUrl = process.env.LAB019_MCP_URL?.trim() || DEFAULT_BASE_URL;
   if (new URL(baseUrl).hostname !== new URL(DEFAULT_BASE_URL).hostname) {
-    process.stderr.write(`lab019-mcp: aviso: usando o servidor ${new URL(baseUrl).host}, não o padrão do Lab019.\n`);
+    process.stderr.write(`lab019-mcp: warning: using server ${new URL(baseUrl).host}, not the Lab019 default.\n`);
   }
   const remote = await connectRemote({ baseUrl, pkg, tokens: envTokenProvider() });
   const server = createBridge({ remote, upload: { baseUrl, allowedHosts: uploadHostsFromEnv() } });
@@ -34,8 +34,8 @@ async function main(): Promise<void> {
   let closing = false;
   remote.onclose = () => {
     if (closing) return;
-    // conexão com o Lab019 perdida: sai com erro para o cliente MCP relançar a ponte
-    process.stderr.write("lab019-mcp: a conexão com o Lab019 foi encerrada.\n");
+    // connection to Lab019 lost: exit with an error so the MCP client relaunches the bridge
+    process.stderr.write("lab019-mcp: the connection to Lab019 was closed.\n");
     process.exit(1);
   };
   remote.onerror = (error) => process.stderr.write(`lab019-mcp: ${error.message}\n`);
@@ -51,7 +51,7 @@ async function main(): Promise<void> {
 }
 
 main().catch((error: unknown) => {
-  // stdout é o canal do protocolo; diagnósticos só em stderr, sem valores de token.
+  // stdout is the protocol channel; diagnostics go to stderr only, never token values.
   process.stderr.write(`lab019-mcp: ${error instanceof Error ? error.message : String(error)}\n`);
   process.exit(1);
 });

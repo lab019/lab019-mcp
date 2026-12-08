@@ -1,7 +1,7 @@
-# Release por tag `vX.Y.Z`: publica no npm por OIDC (trusted publishing, com proveniência), sem token
-# fixo no GitHub, e anexa o .mcpb ao release. Antes do primeiro release, o dono da conta npm cadastra
-# este repositório e este workflow como "trusted publisher" do pacote lab019-mcp, e cria o environment
-# `npm-publish` (com aprovação) neste repositório.
+# Release on a `vX.Y.Z` tag: publishes to npm via OIDC (trusted publishing, with provenance), with no
+# long-lived token in GitHub, and attaches the .mcpb to the release. Before the first release, the npm
+# account owner registers this repository and this workflow as a "trusted publisher" of the lab019-mcp
+# package, and creates the `npm-publish` environment (with approval) in this repository.
 name: Release
 on:
   push:
@@ -9,7 +9,7 @@ on:
 permissions: {}
 jobs:
   build:
-    # Sem permissões de escrita nem OIDC: roda o código das dependências e gera os artefatos.
+    # No write permissions and no OIDC: runs the dependencies' code and builds the artifacts.
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-      - name: A tag está na main e bate com a versão do pacote e do manifest
+      - name: The tag is on main and matches the package and manifest versions
         run: |
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main
           v="${GITHUB_REF_NAME#v}"
@@ -30,9 +30,9 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - name: O tarball do npm tem o binário compilado
-        run: npm pack --dry-run --json | node -e 'const f=JSON.parse(require("fs").readFileSync(0))[0].files.map(x=>x.path); if(!f.includes("dist/cli.js")) { console.error("dist/cli.js fora do tarball"); process.exit(1) }'
-      - name: Gera o pacote npm e o .mcpb
+      - name: The npm tarball contains the compiled binary
+        run: npm pack --dry-run --json | node -e 'const f=JSON.parse(require("fs").readFileSync(0))[0].files.map(x=>x.path); if(!f.includes("dist/cli.js")) { console.error("dist/cli.js missing from the tarball"); process.exit(1) }'
+      - name: Build the npm package and the .mcpb
         run: |
           npm pack --silent
           ./scripts/pack-mcpb.sh "lab019-mcp-${GITHUB_REF_NAME}.mcpb"
@@ -43,7 +43,7 @@ jobs:
             lab019-mcp-*.tgz
             lab019-mcp-*.mcpb
   publish:
-    # Único job com id-token: só baixa o que o build gerou e publica, sob aprovação do environment.
+    # The only job with id-token: it just downloads what the build produced and publishes, under the environment's approval.
     needs: build
     runs-on: ubuntu-latest
     environment: npm-publish
@@ -59,9 +59,9 @@ jobs:
           node-version: 22
           registry-url: https://registry.npmjs.org
       - run: npm i -g npm@11.5.1
-      - name: Publica no npm (OIDC, proveniência)
+      - name: Publish to npm (OIDC, provenance)
         run: npm publish ./lab019-mcp-*.tgz --provenance --access public
-      - name: Anexa o .mcpb ao release
+      - name: Attach the .mcpb to the release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

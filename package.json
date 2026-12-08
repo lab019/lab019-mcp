@@ -1,7 +1,7 @@
 {
   "name": "lab019-mcp",
-  "version": "0.1.1",
-  "description": "Ponte stdio aberta para o MCP público do Lab019 (mcp.lab019.ai). Repassa tudo ao servidor remoto; sem regra nem lista de ferramentas locais.",
+  "version": "0.2.0",
+  "description": "Open stdio bridge to Lab019's public MCP server (mcp.lab019.ai). Forwards everything to the remote server; no local rules or tool list.",
   "license": "MIT",
   "type": "module",
   "bin": {

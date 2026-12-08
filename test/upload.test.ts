@@ -34,23 +34,23 @@ async function upload(client: Awaited<ReturnType<typeof bridge>>, path: string) 
 }
 
 describe("upload_contacts", () => {
-  // Critério: um cliente só stdio cria e valida um disparo de ponta a ponta.
-  // Critério: uma planilha de 10 mil linhas sobe por upload_contacts e vira disparo validado, sem o conteúdo no contexto.
-  it("sobe 10 mil linhas por URL assinada e o disparo é validado e criado por upload_id, sem o conteúdo no resultado", async () => {
+  // Criterion: a stdio-only client creates and validates a dispatch end to end.
+  // Criterion: a 10,000-row spreadsheet is uploaded by upload_contacts and becomes a validated dispatch, with no content in the context.
+  it("uploads 10,000 rows by signed URL and the dispatch is validated and created by upload_id, with no content in the result", async () => {
     edge = await startFakeEdge({ withUploadTool: true });
     const client = await bridge();
     expect((await client.listTools()).tools.map((t) => t.name)).toContain("upload_contacts");
-    const rows = ["nome,telefone"];
-    for (let i = 0; i < 10_000; i++) rows.push(`Pessoa ${i},+55119${String(10_000_000 + i)}`);
+    const rows = ["name,phone"];
+    for (let i = 0; i < 10_000; i++) rows.push(`Person ${i},+55119${String(10_000_000 + i)}`);
     const csv = rows.join("\n");
 
-    const result = await upload(client, await tempFile("contatos.csv", csv));
+    const result = await upload(client, await tempFile("contacts.csv", csv));
     expect(result.isError).toBeFalsy();
     const out = JSON.parse(text(result));
-    expect(out).toMatchObject({ upload_id: "up-123", file_name: "contatos.csv", bytes: Buffer.byteLength(csv) });
-    expect(text(result)).not.toContain("Pessoa 42");
+    expect(out).toMatchObject({ upload_id: "up-123", file_name: "contacts.csv", bytes: Buffer.byteLength(csv) });
+    expect(text(result)).not.toContain("Person 42");
     expect(edge.seen.uploadArgs).toEqual([
-      { filename: "contatos.csv", size_bytes: Buffer.byteLength(csv), content_type: "text/csv" },
+      { filename: "contacts.csv", size_bytes: Buffer.byteLength(csv), content_type: "text/csv" },
     ]);
     expect(edge.seen.uploads).toHaveLength(1);
     expect(edge.seen.uploads[0]?.body.toString()).toBe(csv);
@@ -64,37 +64,37 @@ describe("upload_contacts", () => {
     expect(edge.seen.dispatchArgs.map((a) => a.upload_id)).toEqual(["up-123", "up-123"]);
   });
 
-  // Mesmo critério, caso de borda: tudo o que a ponte recusa antes de mandar um byte para fora.
-  it("recusa o que não deve enviar: pasta, tipo, tamanho, link simbólico, host, método, redirecionamento e rede", async () => {
+  // Same criterion, edge case: everything the bridge refuses before sending a byte out.
+  it("refuses what it must not send: folder, type, size, symlink, host, method, redirect and network", async () => {
     edge = await startFakeEdge({ withUploadTool: true });
     const allowed = await mkdtemp(join(tmpdir(), "lab019-allowed-"));
     const outside = await mkdtemp(join(tmpdir(), "lab019-outside-"));
     const client = await bridge({ upload: { allowedRoots: [allowed], maxBytes: 1000 } });
     const good = await tempFile("ok.csv", "a,b\n1,2\n", allowed);
-    const secret = await tempFile("folha.csv", "salario\n1\n", outside);
-    const link = join(allowed, "atalho.csv");
+    const secret = await tempFile("payroll.csv", "salary\n1\n", outside);
+    const link = join(allowed, "shortcut.csv");
     await symlink(secret, link);
-    await mkdir(join(allowed, "pasta.csv"));
+    await mkdir(join(allowed, "folder.csv"));
     const setTicket = (override: Record<string, unknown>) => {
       for (const key of Object.keys(edge.ticketOverride)) delete edge.ticketOverride[key];
       Object.assign(edge.ticketOverride, override);
     };
 
-    expect(text(await upload(client, secret))).toMatch(/fora das pastas liberadas/);
-    expect(text(await upload(client, link))).toMatch(/fora das pastas liberadas/); // link simbólico para fora
+    expect(text(await upload(client, secret))).toMatch(/outside the folders allowed/);
+    expect(text(await upload(client, link))).toMatch(/outside the folders allowed/); // symlink pointing outside
     expect(text(await upload(client, await tempFile("a.txt", "x", allowed)))).toMatch(/CSV|xlsx/i);
-    expect(text(await upload(client, join(allowed, "nao-existe.csv")))).toMatch(/Não encontrei/);
-    expect(text(await upload(client, await tempFile("vazio.csv", "", allowed)))).toMatch(/vazio/);
-    expect(text(await upload(client, await tempFile("grande.csv", "x".repeat(2000), allowed)))).toMatch(/grande demais/);
-    expect(text(await upload(client, join(allowed, "pasta.csv")))).toMatch(/não é um arquivo/);
+    expect(text(await upload(client, join(allowed, "missing.csv")))).toMatch(/could not find a file/);
+    expect(text(await upload(client, await tempFile("empty.csv", "", allowed)))).toMatch(/empty/);
+    expect(text(await upload(client, await tempFile("large.csv", "x".repeat(2000), allowed)))).toMatch(/too large/);
+    expect(text(await upload(client, join(allowed, "folder.csv")))).toMatch(/not a file/);
 
     edge.ticketOverride.max_bytes = 3;
-    expect(text(await upload(client, good))).toMatch(/acima do limite do Lab019/);
+    expect(text(await upload(client, good))).toMatch(/above Lab019's limit/);
     const hostile: [Record<string, unknown>, RegExp][] = [
       [{ upload_url: "http://api.lab019.ai/x" }, /HTTPS/],
-      [{ upload_url: "https://evil.example.com/x" }, /desconhecido/],
-      [{ upload_url: "https://169.254.169.254/x" }, /desconhecido/],
-      [{ method: "GET" }, /método/],
+      [{ upload_url: "https://evil.example.com/x" }, /unknown upload address/],
+      [{ upload_url: "https://169.254.169.254/x" }, /unknown upload address/],
+      [{ method: "GET" }, /method/],
     ];
     for (const [override, pattern] of hostile) {
       setTicket(override);
@@ -102,7 +102,7 @@ describe("upload_contacts", () => {
     }
     expect(edge.seen.uploads).toHaveLength(0);
 
-    setTicket({ headers: { "x-amz-acl": "private", Authorization: "Bearer roubado", Host: "x" } });
+    setTicket({ headers: { "x-amz-acl": "private", Authorization: "Bearer stolen", Host: "x" } });
     expect((await upload(client, good)).isError).toBeFalsy();
     expect(edge.seen.uploads).toHaveLength(1);
     expect(edge.seen.uploads[0]?.auth).toBeUndefined();
@@ -110,13 +110,13 @@ describe("upload_contacts", () => {
     setTicket({});
     edge.storageStatus = 307;
     const redirected = text(await upload(client, good));
-    expect(redirected).toMatch(/erro de rede/);
+    expect(redirected).toMatch(/network error/);
     expect(redirected).not.toContain("/storage/");
     edge.storageStatus = 403;
     expect(text(await upload(client, good))).toMatch(/HTTP 403/);
     expect(edge.seen.uploads).toHaveLength(1);
 
-    const xlsx = await tempFile("lista.xlsx", Buffer.from("PK\u0003\u0004fake"), allowed);
+    const xlsx = await tempFile("list.xlsx", Buffer.from("PK\u0003\u0004fake"), allowed);
     edge.storageStatus = 200;
     expect((await upload(client, xlsx)).isError).toBeFalsy();
     expect(edge.seen.uploads.at(-1)?.type).toContain("spreadsheetml");

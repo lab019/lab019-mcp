@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Gera lab019-mcp.mcpb (extensão do Claude Desktop): dist + dependências de produção + manifest.json.
+# Builds lab019-mcp.mcpb (Claude Desktop extension): dist + production dependencies + manifest.json.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 npm run build

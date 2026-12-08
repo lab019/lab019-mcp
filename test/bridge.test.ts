@@ -1,3 +1,6 @@
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, describe, expect, it } from "vitest";
@@ -92,6 +95,56 @@ describe("forwarding to the remote", () => {
     const revoked = client.callTool({ name: "ping", arguments: {} });
     await expect(revoked).rejects.toThrow(/invalid, revoked or missing/);
     await expect(revoked).rejects.not.toThrow(/tok-new/);
+    await expect(client.listTools()).rejects.toThrow(/revoked/);
+  });
+});
+
+describe("packages", () => {
+  const packages = { campaigns: ["send_campaign"], builder: ["create_specialist"], data: ["list_records"] };
+
+  // Criterion: `npx lab019-mcp <slug>` works with any package the server assembles (alone or several together)
+  // and an unknown package fails with a clear error in English. Edge cases in the same flow: a repeated tool
+  // name, a tool unknown to every package, a package that fails on connect, upload with several packages
+  // and a revoked token.
+  it("serves several packages (routing, repeated name, upload), fails clearly on an unknown package and cuts all on a revoked token", async () => {
+    edge = await startFakeEdge({ packages, withUploadTool: true });
+    const client = await bridge({ pkgs: ["builder", "campaigns", "data"] });
+
+    const names = (await client.listTools()).tools.map((t) => t.name);
+    expect(names.sort()).toEqual([
+      "create_contacts_upload",
+      "create_outbound_dispatch",
+      "create_specialist",
+      "list_records",
+      "ping",
+      "send_campaign",
+      "upload_contacts",
+      "validate_outbound_dispatch",
+    ]);
+    expect(names.filter((n) => n === "ping" || n === "upload_contacts")).toHaveLength(2); // once each
+
+    const answer = async (name: string) => (await client.callTool({ name, arguments: {} })).content;
+    expect(await answer("create_specialist")).toEqual([{ type: "text", text: "builder:create_specialist" }]);
+    expect(await answer("send_campaign")).toEqual([{ type: "text", text: "campaigns:send_campaign" }]);
+    expect(await answer("ping")).toEqual([{ type: "text", text: "pong:builder" }]); // first package listed wins
+    await expect(client.callTool({ name: "nope", arguments: {} })).rejects.toThrow(/Unknown tool: nope/);
+    await expect(client.listPrompts()).rejects.toThrow(); // tools only: prompts are not combined
+
+    const dir = await mkdtemp(join(tmpdir(), "lab019-multi-"));
+    const file = join(dir, "contacts.csv");
+    await writeFile(file, "name,phone\nAna,+5511999990000\n");
+    const uploaded = await client.callTool({ name: "upload_contacts", arguments: { path: file } });
+    expect(uploaded.isError).toBeFalsy(); // went through the only package that has the remote upload tool
+    expect(edge.seen.uploadArgs).toHaveLength(1);
+
+    // unknown package: the name and the known packages, in English, with no token
+    const unknown = startBridgeClient(edge, { pkgs: ["campaigns", "campaign"] });
+    await expect(unknown).rejects.toThrow(/Unknown package "campaign"/);
+    await expect(unknown).rejects.toThrow(/Known packages: campaigns, builder, channels/);
+    await expect(unknown).rejects.not.toThrow(/tok-ok/);
+
+    edge.validTokens.clear();
+    await expect(client.callTool({ name: "send_campaign", arguments: {} })).rejects.toThrow(/invalid, revoked or missing/);
     await expect(client.listTools()).rejects.toThrow(/revoked/);
   });
 });

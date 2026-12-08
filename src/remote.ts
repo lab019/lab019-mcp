@@ -5,6 +5,41 @@ import { VERSION } from "./version.js";
 
 export const DEFAULT_BASE_URL = "https://mcp.lab019.ai";
 
+/**
+ * Packages published today. Only a HINT for help and error messages: the server decides which package
+ * exists, so a new package works without a new release of this one.
+ */
+export const KNOWN_PACKAGES = [
+  "campaigns",
+  "builder",
+  "channels",
+  "voice",
+  "attendance",
+  "knowledge",
+  "data",
+  "content",
+  "routines",
+  "account",
+  "essentials",
+] as const;
+
+/** Package names from the command-line arguments: separated by space or comma; a repeated name counts once. */
+export function parsePackages(args: string[]): string[] {
+  const names = args.flatMap((arg) => arg.split(/[,\s]+/)).filter(Boolean);
+  return [...new Set(names)];
+}
+
+/** The server answered 404 for the package: it does not exist, or is not assembled yet. */
+export class PackageNotFoundError extends Error {
+  constructor(pkg: string, host: string) {
+    super(
+      `Unknown package ${JSON.stringify(pkg)}: ${host} has no package with that name (or it is not available yet). ` +
+        `Known packages: ${KNOWN_PACKAGES.join(", ")}.`,
+    );
+    this.name = "PackageNotFoundError";
+  }
+}
+
 export interface RemoteOptions {
   baseUrl: string;
   pkg: string;
@@ -42,6 +77,14 @@ export async function connectRemote(options: RemoteOptions): Promise<Client> {
     fetch: authedFetch(options.tokens, options.fetchImpl),
   });
   const client = new Client({ name: "lab019-mcp", version: VERSION }, { capabilities: {} });
-  await client.connect(transport);
+  try {
+    await client.connect(transport);
+  } catch (error) {
+    await client.close().catch(() => undefined);
+    if ((error as { code?: unknown } | null)?.code === 404) {
+      throw new PackageNotFoundError(options.pkg, new URL(options.baseUrl).host);
+    }
+    throw error;
+  }
   return client;
 }

@@ -28,7 +28,25 @@ Configuration in an MCP client (stdio):
 }
 ```
 
-The last argument is the tool package: `campaigns` or `builder`.
+The arguments are the tool packages to forward. Pick the ones you need:
+
+| Package | Address | What it does |
+| --- | --- | --- |
+| `campaigns` | `https://mcp.lab019.ai/campaigns` | Message dispatches to contact lists and their results: create and validate dispatches, journeys, schedules, the do-not-contact list, blocked leads and reports by period. |
+| `builder` | `https://mcp.lab019.ai/builder` | Build and tune the organization's agents: specialists, skills, MCP servers and their credentials, outbound and voice journeys, models and routing profiles. |
+| `channels` | `https://mcp.lab019.ai/channels` | Where the agent talks: WhatsApp (numbers, connection, profile), Telegram, site chat, public API, webhooks and your own Twilio account. |
+| `voice` | `https://mcp.lab019.ai/voice` | Voice: numbers, outbound calls, WhatsApp calls, call recordings, SIP trunk and the call-me link. |
+| `attendance` | `https://mcp.lab019.ai/attendance` | Human support: queue, requests and conversations, team, scheduled callbacks, closing conversations, tagging review and reports by period. |
+| `knowledge` | `https://mcp.lab019.ai/knowledge` | What the agent knows: file base, the organization's brain, specialist memory, web search and reading, and the Lab019 manual. |
+| `data` | `https://mcp.lab019.ai/data` | The organization's data: collection structure and records, and analysis sources. |
+| `content` | `https://mcp.lab019.ai/content` | Content for conversations: artifacts, images, lists and charts. |
+| `routines` | `https://mcp.lab019.ai/routines` | What runs on its own: schedules and the Operation inbox. |
+| `account` | `https://mcp.lab019.ai/account` | Account administration: members, wallet balance and usage, cost caps, organization secrets, Google and Microsoft connections, child accounts, subscription, audit and data-subject requests. |
+| `essentials` | `https://mcp.lab019.ai/essentials` | The basics that support the agent: conversation control, messaging the conversation's contact and utilities. |
+
+The bridge does not decide which packages exist (the list above is only a hint for help and error messages): the server does, so a new package works with no new release of this one. A package the server does not assemble (yet) fails at start with `Unknown package "<name>"` and the known packages. What each package exposes depends on your role in the organization.
+
+**Several packages in one connection:** list them separated by spaces or commas, for example `npx lab019-mcp campaigns builder`. Their tools appear together and each call goes to the package that owns the tool; if two packages list the same tool name, the first package on the command line keeps it. Only tools are combined (prompts and resources are not). Connect only what you will use: every package adds tools the model has to read.
 
 - **Login:** `LAB019_TOKEN` (Lab019 personal token). The token is read on every call: revoking it on the platform cuts the bridge on the next call. OAuth login is coming.
 - `LAB019_MCP_URL` points the bridge at another server (for example, a local test edge).
@@ -40,7 +58,7 @@ The last argument is the tool package: `campaigns` or `builder`.
 
 [![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_server-0098FF?style=flat-square&logo=visualstudiocode&logoColor=white)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522lab019%2522%252C%2522command%2522%253A%2522npx%2522%252C%2522args%2522%253A%255B%2522-y%2522%252C%2522lab019-mcp%2522%252C%2522campaigns%2522%255D%252C%2522env%2522%253A%257B%2522LAB019_TOKEN%2522%253A%2522%2524%257Binput%253Alab019_token%257D%2522%257D%252C%2522inputs%2522%253A%255B%257B%2522type%2522%253A%2522promptString%2522%252C%2522id%2522%253A%2522lab019_token%2522%252C%2522description%2522%253A%2522Lab019%2520personal%2520token%2522%252C%2522password%2522%253Atrue%257D%255D%257D) [![Install in Cursor](https://img.shields.io/badge/Cursor-Install_server-000000?style=flat-square)](https://cursor.com/en/install-mcp?name=lab019&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsImxhYjAxOS1tY3AiLCJjYW1wYWlnbnMiXSwiZW52Ijp7IkxBQjAxOV9UT0tFTiI6IiJ9fQ%3D%3D)
 
-Both buttons register `npx -y lab019-mcp campaigns` (swap `campaigns` for `builder` after installing if you need that package). VS Code asks for `LAB019_TOKEN` in a masked prompt and keeps it out of the config file. Cursor has no prompt for secrets: after installing, open the server's settings and paste your token into `LAB019_TOKEN`. The links never contain a token.
+Both buttons register `npx -y lab019-mcp campaigns` (change `campaigns` to another package after installing, or list several). VS Code asks for `LAB019_TOKEN` in a masked prompt and keeps it out of the config file. Cursor has no prompt for secrets: after installing, open the server's settings and paste your token into `LAB019_TOKEN`. The links never contain a token.
 
 ## Claude Desktop (.mcpb)
 

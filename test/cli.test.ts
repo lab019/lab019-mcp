@@ -61,4 +61,24 @@ describe("cli stdio", () => {
       expect(await err).not.toContain("tok-ok");
     }
   }, 60_000);
+
+  // Criterion: `npx lab019-mcp <slug>` works with any package the server assembles, alone or several together,
+  // and an unknown package fails with a clear error in English.
+  it("serves several packages from `a,b`, and an unknown package exits with a clear error", async () => {
+    edge = await startFakeEdge({ packages: { campaigns: ["send_campaign"], builder: ["create_specialist"] } });
+    const client = new Client({ name: "t", version: "0" }, { capabilities: {} });
+    await client.connect(spawn("tok-ok", "campaigns,builder"));
+    expect((await client.listTools()).tools.map((t) => t.name).sort()).toEqual(["create_specialist", "ping", "send_campaign"]);
+    expect((await client.callTool({ name: "create_specialist", arguments: {} })).content).toEqual([
+      { type: "text", text: "builder:create_specialist" },
+    ]);
+    await client.close();
+
+    const lost = new Client({ name: "t", version: "0" }, { capabilities: {} });
+    const transport = spawn("tok-ok", "campaigns,ghost");
+    const err = stderrOf(transport);
+    await expect(lost.connect(transport)).rejects.toThrow();
+    expect(await err).toMatch(/Unknown package "ghost".*Known packages: campaigns, builder/);
+    expect(await err).not.toContain("tok-ok");
+  }, 60_000);
 });

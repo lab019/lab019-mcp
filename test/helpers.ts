@@ -7,6 +7,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
 import { createBridge } from "../src/bridge.js";
+import { combineRemotes } from "../src/combine.js";
 import { connectRemote } from "../src/remote.js";
 import type { UploadOptions } from "../src/upload.js";
 
@@ -41,7 +42,17 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 }
 
 /** Fake edge: a stateless remote MCP with a Bearer token, plus a signed-URL "storage". */
-export async function startFakeEdge(opts: { withUploadTool?: boolean } = {}): Promise<FakeEdge> {
+export async function startFakeEdge(
+  opts: {
+    withUploadTool?: boolean;
+    /**
+     * Packages the edge assembles, with the tools of each (besides `ping`, which every package has and
+     * which answers with the package that served it). A path outside this map answers 404, as the real
+     * server does for a package it does not assemble. Without it, any path is one package.
+     */
+    packages?: Record<string, string[]>;
+  } = {},
+): Promise<FakeEdge> {
   const validTokens = new Set<string>(["tok-ok"]);
   const seen: FakeEdge["seen"] = { authorization: [], paths: [], uploads: [], uploadArgs: [], dispatchArgs: [] };
   const ticketOverride: Record<string, unknown> = {};
@@ -49,15 +60,15 @@ export async function startFakeEdge(opts: { withUploadTool?: boolean } = {}): Pr
   const extraTools: string[] = [];
   let origin = "";
 
-  const buildServer = () => {
+  const buildServer = (pkg: string) => {
     const mcp = new McpServer({ name: "fake-edge", version: "1.0.0" });
     mcp.tool("ping", "replies pong", { text: z.string().optional() }, async ({ text }) => ({
-      content: [{ type: "text", text: `pong:${text ?? ""}` }],
+      content: [{ type: "text", text: opts.packages ? `pong:${pkg}` : `pong:${text ?? ""}` }],
     }));
-    for (const name of extraTools) {
-      mcp.tool(name, `tool ${name}`, async () => ({ content: [{ type: "text", text: name }] }));
+    for (const name of opts.packages ? (opts.packages[pkg] ?? []) : extraTools) {
+      mcp.tool(name, `tool ${name}`, async () => ({ content: [{ type: "text", text: opts.packages ? `${pkg}:${name}` : name }] }));
     }
-    if (opts.withUploadTool) {
+    if (opts.withUploadTool && (!opts.packages || pkg === "campaigns")) {
       mcp.tool(
         "create_contacts_upload",
         "creates the upload URL",
@@ -113,7 +124,12 @@ export async function startFakeEdge(opts: { withUploadTool?: boolean } = {}): Pr
         .end(JSON.stringify({ error: "mcp_token_invalid" }));
       return;
     }
-    const mcp = buildServer();
+    const pkg = url.pathname.replace(/^\/+/, "");
+    if (opts.packages && !(pkg in opts.packages)) {
+      res.writeHead(404, { "Content-Type": "application/json" }).end(JSON.stringify({ error: "package_not_found" }));
+      return;
+    }
+    const mcp = buildServer(pkg);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     res.on("close", () => {
       void transport.close();
@@ -148,13 +164,12 @@ export async function startFakeEdge(opts: { withUploadTool?: boolean } = {}): Pr
 /** Test MCP client connected to the bridge (in memory), which in turn talks to the fake edge. */
 export async function startBridgeClient(
   edge: FakeEdge,
-  options: { pkg?: string; token?: () => string | undefined; upload?: UploadOptions } = {},
+  options: { pkg?: string; pkgs?: string[]; token?: () => string | undefined; upload?: UploadOptions } = {},
 ): Promise<{ client: Client; close: () => Promise<void> }> {
-  const remote = await connectRemote({
-    baseUrl: edge.url,
-    pkg: options.pkg ?? "campaigns",
-    tokens: { getToken: options.token ?? (() => "tok-ok") },
-  });
+  const tokens = { getToken: options.token ?? (() => "tok-ok") };
+  const packages = options.pkgs ?? [options.pkg ?? "campaigns"];
+  const connected = await Promise.all(packages.map((pkg) => connectRemote({ baseUrl: edge.url, pkg, tokens })));
+  const remote = connected.length === 1 ? (connected[0] as Client) : combineRemotes(connected);
   const bridge = createBridge({
     remote,
     upload: { baseUrl: edge.url, allowedRoots: [tmpdir()], ...options.upload },
@@ -168,7 +183,7 @@ export async function startBridgeClient(
     close: async () => {
       await client.close();
       await bridge.close();
-      await remote.close();
+      await Promise.all(connected.map((each) => each.close()));
     },
   };
 }

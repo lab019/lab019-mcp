@@ -40,6 +40,10 @@ The last argument is the tool package: `campaigns` or `builder`.
 
 Download `lab019-mcp-<version>.mcpb` from the release, open it with Claude Desktop, and enter the token and the package (optionally, the folders allowed for upload). CI builds the file with `./scripts/pack-mcpb.sh`.
 
+## MCP Registry
+
+The server is listed in the official MCP Registry as `io.github.lab019/lab019-mcp` (see [`server.json`](server.json)). Each release is published to npm and then to the registry by the release workflow, using GitHub Actions OIDC: no secret and no key is stored. The tag, `package.json`, `manifest.json` and `server.json` must carry the same version. `package.json` declares `mcpName`, which the registry checks against the published npm package.
+
 ## Development
 
 ```bash

@@ -1,0 +1,50 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.lab019/lab019-mcp",
+  "description": "Open stdio bridge to Lab019's public MCP server, with local contact-spreadsheet upload.",
+  "repository": {
+    "url": "https://github.com/lab019/lab019-mcp",
+    "source": "github"
+  },
+  "version": "0.2.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "lab019-mcp",
+      "version": "0.2.0",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "valueHint": "package",
+          "description": "Lab019 tool package to forward: campaigns or builder.",
+          "isRequired": true,
+          "default": "campaigns",
+          "choices": [
+            "campaigns",
+            "builder"
+          ]
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "LAB019_TOKEN",
+          "description": "Lab019 personal token, read on every call.",
+          "format": "string",
+          "isRequired": true,
+          "isSecret": true
+        },
+        {
+          "name": "LAB019_UPLOAD_ROOTS",
+          "description": "Folders upload_contacts may read spreadsheets from, separated by ':'. Default: Downloads, Documents and Desktop.",
+          "format": "string",
+          "isRequired": false,
+          "isSecret": false
+        }
+      ]
+    }
+  ]
+}

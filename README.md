@@ -36,6 +36,12 @@ The last argument is the tool package: `campaigns` or `builder`.
 - **Upload safety:** the bridge only reads spreadsheets from allowed folders (default: `~/Downloads`, `~/Documents`, `~/Desktop`; `LAB019_UPLOAD_ROOTS` replaces them, separated by `:`), resolves symbolic links before checking, and only sends them by `PUT` to HTTPS on `lab019.ai`, `*.lab019.ai`, `*.amazonaws.com` or the MCP server itself (`LAB019_UPLOAD_HOSTS` adds hosts, comma-separated). No redirects, no Lab019 token, and only the `Content-Type`, `Content-MD5` and `x-amz-*` headers.
 - `LAB019_MCP_URL` must be `https` (`http` only on localhost): the token never travels in clear text.
 
+## Install in your editor
+
+[![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_server-0098FF?style=flat-square&logo=visualstudiocode&logoColor=white)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522lab019%2522%252C%2522command%2522%253A%2522npx%2522%252C%2522args%2522%253A%255B%2522-y%2522%252C%2522lab019-mcp%2522%252C%2522campaigns%2522%255D%252C%2522env%2522%253A%257B%2522LAB019_TOKEN%2522%253A%2522%2524%257Binput%253Alab019_token%257D%2522%257D%252C%2522inputs%2522%253A%255B%257B%2522type%2522%253A%2522promptString%2522%252C%2522id%2522%253A%2522lab019_token%2522%252C%2522description%2522%253A%2522Lab019%2520personal%2520token%2522%252C%2522password%2522%253Atrue%257D%255D%257D) [![Install in Cursor](https://img.shields.io/badge/Cursor-Install_server-000000?style=flat-square)](https://cursor.com/en/install-mcp?name=lab019&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsImxhYjAxOS1tY3AiLCJjYW1wYWlnbnMiXSwiZW52Ijp7IkxBQjAxOV9UT0tFTiI6IiJ9fQ%3D%3D)
+
+Both buttons register `npx -y lab019-mcp campaigns` (swap `campaigns` for `builder` after installing if you need that package). VS Code asks for `LAB019_TOKEN` in a masked prompt and keeps it out of the config file. Cursor has no prompt for secrets: after installing, open the server's settings and paste your token into `LAB019_TOKEN`. The links never contain a token.
+
 ## Claude Desktop (.mcpb)
 
 Download `lab019-mcp-<version>.mcpb` from the release, open it with Claude Desktop, and enter the token and the package (optionally, the folders allowed for upload). CI builds the file with `./scripts/pack-mcpb.sh`.

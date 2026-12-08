@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "lab019-mcp",
   "display_name": "Lab019",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Lab019 tools in Claude Desktop: the same as mcp.lab019.ai, plus uploading a contact spreadsheet straight from your computer.",
   "long_description": "Open bridge to Lab019's public MCP server. It forwards everything to the server (mcp.lab019.ai) and keeps no rules or tool list; new tools appear on their own. It signs in with your Lab019 personal token and adds `upload_contacts`, which uploads a CSV/XLSX spreadsheet from your computer without passing its content through the model.",
   "author": {

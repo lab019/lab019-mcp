@@ -11,7 +11,9 @@ export function describeRemoteError(error: unknown): string {
 
 export function isAuthError(error: unknown): boolean {
   if (error instanceof MissingTokenError) return true;
-  if ((error as { code?: unknown } | null)?.code === 401) return true; // StreamableHTTPError / McpError do SDK
+  const code = (error as { code?: unknown } | null)?.code;
+  if (code === 401) return true; // StreamableHTTPError / McpError do SDK
+  if (typeof code === "number") return false; // erro JSON-RPC do remoto que só cita 401 no texto
   const message = error instanceof Error ? error.message : String(error);
   return /\b401\b|unauthorized|invalid_token|LAB019_TOKEN/i.test(message);
 }

@@ -29,6 +29,9 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - run: npm test
+      - run: npm run build
+      - name: O tarball do npm tem o binário compilado
+        run: npm pack --dry-run --json | node -e 'const f=JSON.parse(require("fs").readFileSync(0))[0].files.map(x=>x.path); if(!f.includes("dist/cli.js")) { console.error("dist/cli.js fora do tarball"); process.exit(1) }'
       - name: Gera o pacote npm e o .mcpb
         run: |
           npm pack --silent

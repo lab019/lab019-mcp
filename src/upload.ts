@@ -63,7 +63,10 @@ function expandPath(path: string): string {
 }
 
 export function defaultRoots(env: NodeJS.ProcessEnv = process.env): string[] {
-  const configured = env.LAB019_UPLOAD_ROOTS?.split(delimiter).map((p) => p.trim()).filter(Boolean);
+  // `${user_config...}` literal = o cliente não substituiu o campo vazio: vale o padrão
+  const configured = env.LAB019_UPLOAD_ROOTS?.split(delimiter)
+    .map((p) => p.trim())
+    .filter((p) => p && !p.startsWith("${"));
   if (configured?.length) return configured.map(expandPath);
   const home = homedir();
   return ["Downloads", "Documents", "Desktop"].map((d) => join(home, d));

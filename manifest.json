@@ -1,0 +1,65 @@
+{
+  "manifest_version": "0.3",
+  "name": "lab019-mcp",
+  "display_name": "Lab019",
+  "version": "0.1.0",
+  "description": "Ferramentas do Lab019 no Claude Desktop: o mesmo que mcp.lab019.ai, com envio de planilha de contatos direto do seu computador.",
+  "long_description": "Ponte aberta para o MCP público do Lab019. Ela repassa tudo ao servidor (mcp.lab019.ai) e não guarda regra nem lista de ferramentas; ferramentas novas aparecem sozinhas. Faz login com o token pessoal do Lab019 e traz o `upload_contacts`, que envia uma planilha CSV/XLSX do seu computador sem passar o conteúdo pelo modelo.",
+  "author": {
+    "name": "Lab019",
+    "url": "https://lab019.ai"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lab019/lab019-mcp"
+  },
+  "server": {
+    "type": "node",
+    "entry_point": "dist/cli.js",
+    "mcp_config": {
+      "command": "node",
+      "args": [
+        "${__dirname}/dist/cli.js",
+        "${user_config.package}"
+      ],
+      "env": {
+        "LAB019_TOKEN": "${user_config.token}",
+        "LAB019_UPLOAD_ROOTS": "${user_config.upload_roots}"
+      }
+    }
+  },
+  "user_config": {
+    "token": {
+      "type": "string",
+      "title": "Token pessoal do Lab019",
+      "description": "Crie o token pessoal do MCP na sua conta do Lab019. Fica guardado no chaveiro do sistema.",
+      "sensitive": true,
+      "required": true
+    },
+    "package": {
+      "type": "string",
+      "title": "Pacote de ferramentas",
+      "description": "Qual pacote do Lab019 usar (por exemplo, campanhas).",
+      "default": "campanhas",
+      "required": true
+    },
+    "upload_roots": {
+      "type": "string",
+      "title": "Pastas liberadas para envio (opcional)",
+      "description": "Pastas de onde o upload_contacts pode ler planilhas, separadas por ':' (Windows ';'). Vazio: Downloads, Documents e Desktop.",
+      "required": false,
+      "default": ""
+    }
+  },
+  "compatibility": {
+    "platforms": [
+      "darwin",
+      "win32",
+      "linux"
+    ],
+    "runtimes": {
+      "node": ">=20"
+    }
+  }
+}

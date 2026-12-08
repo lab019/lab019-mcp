@@ -1,0 +1,36 @@
+# Release por tag `vX.Y.Z`: publica no npm por OIDC (trusted publishing, com proveniência), sem token
+# fixo no GitHub, e anexa o .mcpb ao release. Antes do primeiro release, o dono da conta npm cadastra
+# este repositório e este workflow como "trusted publisher" do pacote lab019-mcp.
+name: Release
+on:
+  push:
+    tags: ["v*.*.*"]
+permissions:
+  contents: write
+  id-token: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: A tag bate com a versão do pacote e do manifest
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          test "$(node -p "require('./package.json').version")" = "$v"
+          test "$(node -p "require('./manifest.json').version")" = "$v"
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm i -g npm@^11.5.1
+      - name: Publica no npm (OIDC, proveniência)
+        run: npm publish --provenance --access public
+      - name: Gera o .mcpb
+        run: ./scripts/pack-mcpb.sh "lab019-mcp-${GITHUB_REF_NAME}.mcpb"
+      - name: Anexa o .mcpb ao release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "lab019-mcp-${GITHUB_REF_NAME}.mcpb" --generate-notes

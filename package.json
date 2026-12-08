@@ -1,0 +1,40 @@
+{
+  "name": "lab019-mcp",
+  "version": "0.1.0",
+  "description": "Ponte stdio aberta para o MCP público do Lab019 (mcp.lab019.ai). Repassa tudo ao servidor remoto; sem regra nem lista de ferramentas locais.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "lab019-mcp": "dist/cli.js"
+  },
+  "main": "dist/index.js",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "SECURITY.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lab019/lab019-mcp.git"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "prepublishOnly": "npm run build"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.7.0",
+    "vitest": "^2.1.8",
+    "zod": "^3.25.76"
+  }
+}

@@ -86,8 +86,8 @@ export async function startFakeEdge(opts: { withUploadTool?: boolean } = {}): Pr
         });
       }
     }
-    mcp.prompt("saudacao", "diz oi", async () => ({
-      messages: [{ role: "user", content: { type: "text", text: "oi" } }],
+    mcp.prompt("greeting", "says hi", async () => ({
+      messages: [{ role: "user", content: { type: "text", text: "hi" } }],
     }));
     return mcp;
   };
@@ -161,7 +161,7 @@ export async function startBridgeClient(
   });
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   await bridge.connect(serverSide);
-  const client = new Client({ name: "teste", version: "0" }, { capabilities: {} });
+  const client = new Client({ name: "test", version: "0" }, { capabilities: {} });
   await client.connect(clientSide);
   return {
     client,

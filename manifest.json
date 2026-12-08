@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "lab019-mcp",
   "display_name": "Lab019",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Ferramentas do Lab019 no Claude Desktop: o mesmo que mcp.lab019.ai, com envio de planilha de contatos direto do seu computador.",
   "long_description": "Ponte aberta para o MCP público do Lab019. Ela repassa tudo ao servidor (mcp.lab019.ai) e não guarda regra nem lista de ferramentas; ferramentas novas aparecem sozinhas. Faz login com o token pessoal do Lab019 e traz o `upload_contacts`, que envia uma planilha CSV/XLSX do seu computador sem passar o conteúdo pelo modelo.",
   "author": {

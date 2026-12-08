@@ -1,6 +1,6 @@
 {
   "name": "lab019-mcp",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "mcpName": "io.github.lab019/lab019-mcp",
   "description": "Open stdio bridge to Lab019's public MCP server (mcp.lab019.ai). Forwards everything to the remote server; no local rules or tool list.",
   "license": "MIT",

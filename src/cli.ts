@@ -3,7 +3,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { envTokenProvider } from "./auth.js";
 import { createBridge } from "./bridge.js";
 import { combineRemotes } from "./combine.js";
-import { connectRemote, DEFAULT_BASE_URL, KNOWN_PACKAGES, parsePackages } from "./remote.js";
+import { connectRemote, DEFAULT_BASE_URL, KNOWN_PACKAGES, PackageNotGrantedError, parsePackages } from "./remote.js";
 import { uploadHostsFromEnv } from "./upload.js";
 import { VERSION } from "./version.js";
 
@@ -37,13 +37,21 @@ async function main(): Promise<void> {
   }
   const tokens = envTokenProvider();
   const connected = await Promise.allSettled(packages.map((pkg) => connectRemote({ baseUrl, pkg, tokens })));
-  const failed = connected.find((result) => result.status === "rejected");
-  if (failed) {
-    for (const result of connected) if (result.status === "fulfilled") await result.value.close().catch(() => undefined);
-    throw (failed as PromiseRejectedResult).reason;
+  // A package the token does not grant is left out with a warning when others connected; any other
+  // failure (unknown package, no token, network) stops the start, so a typo never goes unnoticed.
+  const fatal = connected.find((result) => result.status === "rejected" && !(result.reason instanceof PackageNotGrantedError));
+  const live = connected.flatMap((result, index) =>
+    result.status === "fulfilled" ? [{ name: packages[index] as string, remote: result.value }] : [],
+  );
+  if (fatal || live.length === 0) {
+    for (const entry of live) await entry.remote.close().catch(() => undefined);
+    throw ((fatal ?? connected[0]) as PromiseRejectedResult).reason;
   }
-  const remotes = connected.map((result) => (result as PromiseFulfilledResult<Awaited<ReturnType<typeof connectRemote>>>).value);
-  const remote = remotes.length === 1 ? (remotes[0] as (typeof remotes)[number]) : combineRemotes(remotes);
+  for (const result of connected) {
+    if (result.status === "rejected") process.stderr.write(`lab019-mcp: ${(result.reason as Error).message} Left out.\n`);
+  }
+  const remotes = live.map((entry) => entry.remote);
+  const remote = live.length === 1 ? (remotes[0] as (typeof remotes)[number]) : combineRemotes(live);
   const server = createBridge({ remote, upload: { baseUrl, allowedHosts: uploadHostsFromEnv() } });
   await server.connect(new StdioServerTransport());
   let closing = false;

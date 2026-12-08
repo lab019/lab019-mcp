@@ -23,6 +23,17 @@ export const KNOWN_PACKAGES = [
   "essentials",
 ] as const;
 
+/** The server answered 403 for the package: the token's role does not include it. */
+export class PackageNotGrantedError extends Error {
+  constructor(pkg: string) {
+    super(
+      `Your Lab019 token does not grant package ${JSON.stringify(pkg)} (HTTP 403): ` +
+        "ask an administrator of your organization for a role that includes it, or connect only the packages you can use.",
+    );
+    this.name = "PackageNotGrantedError";
+  }
+}
+
 /** Package names from the command-line arguments: separated by space or comma; a repeated name counts once. */
 export function parsePackages(args: string[]): string[] {
   const names = args.flatMap((arg) => arg.split(/[,\s]+/)).filter(Boolean);
@@ -81,9 +92,9 @@ export async function connectRemote(options: RemoteOptions): Promise<Client> {
     await client.connect(transport);
   } catch (error) {
     await client.close().catch(() => undefined);
-    if ((error as { code?: unknown } | null)?.code === 404) {
-      throw new PackageNotFoundError(options.pkg, new URL(options.baseUrl).host);
-    }
+    const code = (error as { code?: unknown } | null)?.code;
+    if (code === 404) throw new PackageNotFoundError(options.pkg, new URL(options.baseUrl).host);
+    if (code === 403) throw new PackageNotGrantedError(options.pkg);
     throw error;
   }
   return client;

@@ -81,4 +81,24 @@ describe("cli stdio", () => {
     expect(await err).toMatch(/Unknown package "ghost".*Known packages: campaigns, builder/);
     expect(await err).not.toContain("tok-ok");
   }, 60_000);
+
+  // Criterion: a package the token does not grant fails with a clear message; among several, the others still serve.
+  it("exits with the 403 message for a single package and leaves the package out, with a warning, among several", async () => {
+    edge = await startFakeEdge({ packages: { campaigns: ["send_campaign"], account: ["list_members"] }, forbidden: ["account"] });
+    const alone = new Client({ name: "t", version: "0" }, { capabilities: {} });
+    const aloneTransport = spawn("tok-ok", "account");
+    const aloneErr = stderrOf(aloneTransport);
+    await expect(alone.connect(aloneTransport)).rejects.toThrow();
+    expect(await aloneErr).toMatch(/token does not grant package "account" \(HTTP 403\)/);
+
+    const client = new Client({ name: "t", version: "0" }, { capabilities: {} });
+    const transport = spawn("tok-ok", "campaigns,account");
+    const err = stderrOf(transport);
+    await client.connect(transport);
+    expect((await client.listTools()).tools.map((t) => t.name).sort()).toEqual(["ping", "send_campaign"]);
+    await client.close();
+    expect(await err).toMatch(/token does not grant package "account".*Left out/);
+    expect(await err).not.toContain("tok-ok");
+  }, 60_000);
 });
+

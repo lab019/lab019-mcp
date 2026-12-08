@@ -2,9 +2,11 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { CallToolResultSchema, ListToolsResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { createBridge } from "../src/bridge.js";
+import { combineRemotes } from "../src/combine.js";
 import { startBridgeClient, startFakeEdge, type FakeEdge } from "./helpers.js";
 
 let edge: FakeEdge;
@@ -148,3 +150,83 @@ describe("packages", () => {
     await expect(client.listTools()).rejects.toThrow(/revoked/);
   });
 });
+
+describe("robustness with several packages", () => {
+  const packages = { campaigns: ["send_campaign"], builder: ["create_specialist"], data: ["list_records"] };
+
+  // Criterion: a package that fails to list does not take the others down: it is left out, with a warning on stderr.
+  it("leaves out a package that fails to list, warns once per failure, brings it back, and fails only when all fail", async () => {
+    edge = await startFakeEdge({ packages });
+    const warnings: string[] = [];
+    const client = await bridge({ pkgs: ["campaigns", "builder", "data"], combine: { warn: (m) => void warnings.push(m) } });
+    const tools = async () => (await client.listTools()).tools.map((t) => t.name).sort();
+    expect(await tools()).toEqual(["create_specialist", "list_records", "ping", "send_campaign"]);
+
+    edge.failing.add("builder");
+    expect(await tools()).toEqual(["list_records", "ping", "send_campaign"]);
+    expect(await tools()).toEqual(["list_records", "ping", "send_campaign"]);
+    expect(warnings).toHaveLength(1); // once per failure streak
+    expect(warnings[0]).toMatch(/package "builder" is unavailable and was left out/);
+    expect((await client.callTool({ name: "send_campaign", arguments: {} })).content).toEqual([
+      { type: "text", text: "campaigns:send_campaign" },
+    ]);
+
+    edge.failing.delete("builder");
+    expect(await tools()).toContain("create_specialist");
+    edge.failing.add("builder");
+    await tools();
+    expect(warnings).toHaveLength(2); // a new streak warns again
+
+    for (const name of Object.keys(packages)) edge.failing.add(name);
+    await expect(client.listTools()).rejects.toThrow();
+  });
+
+  // Criterion: an invented tool name does not relist every package each time.
+  it("refreshes the lists for an unknown tool name at most once per cooldown", async () => {
+    let clock = 0;
+    const requests: Record<string, number> = { a: 0, b: 0 };
+    const fake = (name: string, tools: string[]) =>
+      ({
+        getInstructions: () => undefined,
+        getServerCapabilities: () => ({ tools: {} }),
+        request: async (req: { method: string }) => {
+          if (req.method === "tools/list") {
+            requests[name] = (requests[name] ?? 0) + 1;
+            return { tools: tools.map((t) => ({ name: t, inputSchema: { type: "object" as const } })) };
+          }
+          return { content: [{ type: "text", text: name }] };
+        },
+      }) as never;
+    const bTools = ["from_b"];
+    const remote = combineRemotes(
+      [
+        { name: "a", remote: fake("a", ["from_a"]) },
+        { name: "b", remote: fake("b", bTools) },
+      ],
+      { now: () => clock, refreshCooldownMs: 30_000 },
+    );
+    await remote.request({ method: "tools/list", params: {} }, ListToolsResultSchema);
+    expect(requests).toEqual({ a: 1, b: 1 });
+    for (let i = 0; i < 5; i++) {
+      await expect(
+        remote.request({ method: "tools/call", params: { name: `invented_${i}` } }, CallToolResultSchema),
+      ).rejects.toThrow(/Unknown tool/);
+    }
+    expect(requests).toEqual({ a: 1, b: 1 }); // no relist inside the cooldown
+
+    bTools.push("added_later");
+    clock = 31_000;
+    const late = await remote.request({ method: "tools/call", params: { name: "added_later" } }, CallToolResultSchema);
+    expect(late.content).toEqual([{ type: "text", text: "b" }]);
+    expect(requests).toEqual({ a: 2, b: 2 }); // one refresh after the cooldown found it
+  });
+
+  // Criterion: a package the token does not grant fails with a clear message in English.
+  it("answers 403 with a clear message naming the package, with no token", async () => {
+    edge = await startFakeEdge({ packages: { campaigns: [], account: [] }, forbidden: ["account"] });
+    const failure = startBridgeClient(edge, { pkg: "account" });
+    await expect(failure).rejects.toThrow(/token does not grant package "account" \(HTTP 403\)/);
+    await expect(failure).rejects.not.toThrow(/tok-ok/);
+  });
+});
+

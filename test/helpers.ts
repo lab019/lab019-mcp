@@ -7,7 +7,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
 import { createBridge } from "../src/bridge.js";
-import { combineRemotes } from "../src/combine.js";
+import { combineRemotes, type CombineOptions } from "../src/combine.js";
 import { connectRemote } from "../src/remote.js";
 import type { UploadOptions } from "../src/upload.js";
 
@@ -29,6 +29,8 @@ export interface FakeEdge {
   ticketOverride: Record<string, unknown>;
   /** HTTP status of the "storage" (default 200); 307 redirects to another host */
   storageStatus: number;
+  /** packages that answer HTTP 500 on every request (simulates a package that fails to list) */
+  failing: Set<string>;
   addTool(name: string): void;
   close(): Promise<void>;
 }
@@ -51,6 +53,8 @@ export async function startFakeEdge(
      * server does for a package it does not assemble. Without it, any path is one package.
      */
     packages?: Record<string, string[]>;
+    /** Packages that exist but the token's role does not grant: HTTP 403, as the real server answers. */
+    forbidden?: string[];
   } = {},
 ): Promise<FakeEdge> {
   const validTokens = new Set<string>(["tok-ok"]);
@@ -58,6 +62,7 @@ export async function startFakeEdge(
   const ticketOverride: Record<string, unknown> = {};
   const state = { storageStatus: 200 };
   const extraTools: string[] = [];
+  const failing = new Set<string>();
   let origin = "";
 
   const buildServer = (pkg: string) => {
@@ -125,6 +130,14 @@ export async function startFakeEdge(
       return;
     }
     const pkg = url.pathname.replace(/^\/+/, "");
+    if (opts.forbidden?.includes(pkg)) {
+      res.writeHead(403, { "Content-Type": "application/json" }).end(JSON.stringify({ error: "package_not_granted" }));
+      return;
+    }
+    if (failing.has(pkg)) {
+      res.writeHead(500, { "Content-Type": "application/json" }).end(JSON.stringify({ error: "boom" }));
+      return;
+    }
     if (opts.packages && !(pkg in opts.packages)) {
       res.writeHead(404, { "Content-Type": "application/json" }).end(JSON.stringify({ error: "package_not_found" }));
       return;
@@ -152,6 +165,7 @@ export async function startFakeEdge(
     set storageStatus(value: number) {
       state.storageStatus = value;
     },
+    failing,
     addTool: (name) => void extraTools.push(name),
     close: () =>
       new Promise<void>((r) => {
@@ -164,12 +178,24 @@ export async function startFakeEdge(
 /** Test MCP client connected to the bridge (in memory), which in turn talks to the fake edge. */
 export async function startBridgeClient(
   edge: FakeEdge,
-  options: { pkg?: string; pkgs?: string[]; token?: () => string | undefined; upload?: UploadOptions } = {},
+  options: {
+    pkg?: string;
+    pkgs?: string[];
+    token?: () => string | undefined;
+    upload?: UploadOptions;
+    combine?: CombineOptions;
+  } = {},
 ): Promise<{ client: Client; close: () => Promise<void> }> {
   const tokens = { getToken: options.token ?? (() => "tok-ok") };
   const packages = options.pkgs ?? [options.pkg ?? "campaigns"];
   const connected = await Promise.all(packages.map((pkg) => connectRemote({ baseUrl: edge.url, pkg, tokens })));
-  const remote = connected.length === 1 ? (connected[0] as Client) : combineRemotes(connected);
+  const remote =
+    connected.length === 1
+      ? (connected[0] as Client)
+      : combineRemotes(
+          connected.map((each, index) => ({ name: packages[index] as string, remote: each })),
+          options.combine,
+        );
   const bridge = createBridge({
     remote,
     upload: { baseUrl: edge.url, allowedRoots: [tmpdir()], ...options.upload },

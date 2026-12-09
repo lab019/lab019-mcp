@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { createInterface } from "node:readline/promises";
-import type { CredentialStore, StoredCredentials } from "./credentials.js";
+import type { ClientCache, CredentialStore, StoredCredentials } from "./credentials.js";
 import {
   buildAuthorizeUrl,
   discoverEndpoints,
@@ -13,8 +13,13 @@ import {
   registerClient,
 } from "./oauth.js";
 
-/** Where the browser lands when you cannot receive it here (`--no-browser`): the page will not load, the address is what counts. */
-export const PASTE_REDIRECT_URI = "http://127.0.0.1:53682/callback";
+/**
+ * The fixed port of the return address. It is fixed because the server matches the registered address exactly, port
+ * included: a stable address is what lets the registered client be reused at the next login. With `--no-browser` the
+ * page at this address will not load, the address is what counts.
+ */
+export const CALLBACK_PORT = 53682;
+export const PASTE_REDIRECT_URI = `http://127.0.0.1:${CALLBACK_PORT}/callback`;
 
 export interface LoginOptions {
   baseUrl: string;
@@ -31,6 +36,10 @@ export interface LoginOptions {
   out?: (message: string) => void;
   /** How long to wait for the approval in the browser (default 5 minutes). */
   timeoutMs?: number;
+  /** Where the registered client is remembered between logins. Without it every login registers a new one. */
+  clients?: ClientCache;
+  /** Port of the return address (default 53682). When it is busy the browser mode takes a free one and registers anew. */
+  callbackPort?: number;
 }
 
 export interface LoginResult {
@@ -86,6 +95,7 @@ export function codeFromPasted(pasted: string, expectedState: string): string {
 function waitForCallback(
   state: string,
   timeoutMs: number,
+  preferredPort: number,
 ): { ready: Promise<number>; code: Promise<string>; close: () => void } {
   let resolveCode!: (code: string) => void;
   let rejectCode!: (error: Error) => void;
@@ -117,8 +127,14 @@ function waitForCallback(
   });
   const timer = setTimeout(() => rejectCode(new OAuthError("Timed out waiting for the sign-in in the browser. Run `login` again.")), timeoutMs);
   const ready = new Promise<number>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => resolve((server.address() as AddressInfo).port));
+    const listen = (port: number) => {
+      server.once("error", (error: NodeJS.ErrnoException) => {
+        if (error.code === "EADDRINUSE" && port !== 0) listen(0); // the fixed port is taken: any free one will do
+        else reject(error);
+      });
+      server.listen(port, "127.0.0.1", () => resolve((server.address() as AddressInfo).port));
+    };
+    listen(preferredPort);
   });
   const close = () => {
     clearTimeout(timer);
@@ -137,6 +153,17 @@ async function defaultReadLine(prompt: string): Promise<string> {
   }
 }
 
+/** Asks the authorization endpoint whether it still accepts the client: a redirect means yes, a 4xx means it does not know it. */
+async function clientIsAccepted(authorizeUrl: string, fetchImpl: typeof fetch): Promise<boolean> {
+  try {
+    const response = await fetchImpl(authorizeUrl, { redirect: "manual", signal: AbortSignal.timeout(15_000) });
+    await response.body?.cancel().catch(() => undefined);
+    return !(response.status >= 400 && response.status < 500);
+  } catch {
+    return true; // cannot tell (network): keep the client, the login itself will say what is wrong
+  }
+}
+
 /**
  * Signs in with OAuth 2.1 and PKCE against the server that guards `mcp.lab019.ai`, and stores the session
  * (the system keychain; a declared file as fallback). The password never goes through this program:
@@ -149,14 +176,31 @@ export async function login(options: LoginOptions): Promise<LoginResult> {
   const state = newState();
   const pkce = newPkce();
   let callback: ReturnType<typeof waitForCallback> | undefined;
+  const port = options.callbackPort ?? CALLBACK_PORT;
   try {
-    let redirectUri = PASTE_REDIRECT_URI;
+    let redirectUri = `http://127.0.0.1:${port}/callback`;
     if (!options.noBrowser) {
-      callback = waitForCallback(state, options.timeoutMs ?? 5 * 60_000);
+      callback = waitForCallback(state, options.timeoutMs ?? 5 * 60_000, port);
       redirectUri = `http://127.0.0.1:${await callback.ready}/callback`;
     }
-    const clientId = await registerClient(endpoints, redirectUri, fetchImpl);
-    const url = buildAuthorizeUrl(endpoints, clientId, redirectUri, pkce, state);
+    const clients = redirectUri === `http://127.0.0.1:${port}/callback` ? options.clients : undefined; // only a stable address is worth remembering
+    let clientId: string;
+    let url: string;
+    const remembered = await clients?.load(endpoints.issuer);
+    if (remembered && remembered.redirect_uri === redirectUri) {
+      clientId = remembered.client_id;
+      url = buildAuthorizeUrl(endpoints, clientId, redirectUri, pkce, state);
+      if (!(await clientIsAccepted(url, fetchImpl))) {
+        await clients?.forget(endpoints.issuer); // the server no longer knows it: register again
+        clientId = await registerClient(endpoints, redirectUri, fetchImpl);
+        await clients?.save(endpoints.issuer, { client_id: clientId, redirect_uri: redirectUri });
+        url = buildAuthorizeUrl(endpoints, clientId, redirectUri, pkce, state);
+      }
+    } else {
+      clientId = await registerClient(endpoints, redirectUri, fetchImpl);
+      await clients?.save(endpoints.issuer, { client_id: clientId, redirect_uri: redirectUri });
+      url = buildAuthorizeUrl(endpoints, clientId, redirectUri, pkce, state);
+    }
     let code: string;
     if (callback) {
       out(`Opening the browser to sign in to Lab019. If it does not open, go to:\n\n${url}\n\nWaiting for you to approve...`);

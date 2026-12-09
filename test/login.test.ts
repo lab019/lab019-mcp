@@ -1,4 +1,5 @@
 import { mkdtemp } from "node:fs/promises";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -6,6 +7,7 @@ import { FileStore } from "../src/credentials.js";
 import { runCommand } from "../src/commands.js";
 import { codeFromPasted, login } from "../src/login.js";
 import { discoverEndpoints } from "../src/oauth.js";
+import type { ClientCache, RegisteredClient } from "../src/credentials.js";
 import { startFakeOAuth, type FakeOAuth } from "./oauth-helpers.js";
 
 let oauth: FakeOAuth;
@@ -76,6 +78,30 @@ describe("login", () => {
       expect(messages.join("\n")).toContain("http://127.0.0.1:53682/callback");
     }
     expect(oauth.seen.registrations.map((r) => (r.redirect_uris as string[])[0])).toEqual(Array(2).fill("http://127.0.0.1:53682/callback"));
+
+    // the registered client is reused: two logins in a row register once; a client the server forgot is registered again
+    const free = await new Promise<number>((resolve) => {
+      const probe = createServer().listen(0, "127.0.0.1", () => {
+        const { port } = probe.address() as { port: number };
+        probe.close(() => resolve(port));
+      });
+    });
+    const memory = new Map<string, RegisteredClient>();
+    const clients: ClientCache = {
+      load: async (issuer) => memory.get(issuer),
+      save: async (issuer, client) => void memory.set(issuer, client),
+      forget: async (issuer) => void memory.delete(issuer),
+    };
+    const registered = oauth.seen.registrations.length;
+    const again = () => login({ baseUrl: oauth.baseUrl, pkg: "campaigns", store, openBrowser: browser, out: () => undefined, clients, callbackPort: free });
+    await again();
+    await again();
+    expect(oauth.seen.registrations.length).toBe(registered + 1); // one registration for two logins
+    expect((oauth.seen.registrations.at(-1)?.redirect_uris as string[])[0]).toBe(`http://127.0.0.1:${free}/callback`);
+    memory.set(oauth.issuer, { client_id: "client-the-server-forgot", redirect_uri: `http://127.0.0.1:${free}/callback` });
+    await again(); // the server answers 400 for it: forgotten, registered anew, and the login still works
+    expect(oauth.seen.registrations.length).toBe(registered + 2);
+    expect(memory.get(oauth.issuer)?.client_id).not.toBe("client-the-server-forgot");
 
     // pasted text that is not this sign-in's answer
     expect(() => codeFromPasted("http://127.0.0.1:53682/callback?code=c&state=other", "mine")).toThrow(/state mismatch/);

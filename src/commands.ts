@@ -1,4 +1,4 @@
-import type { CredentialStore } from "./credentials.js";
+import type { ClientCache, CredentialStore } from "./credentials.js";
 import { login } from "./login.js";
 import { OAuthError } from "./oauth.js";
 
@@ -12,6 +12,9 @@ export function isCommand(arg: string | undefined): arg is CommandName {
 export interface CommandContext {
   baseUrl: string;
   store: CredentialStore;
+  /** Remembers the registered sign-in client across logins and logouts. */
+  clients?: ClientCache;
+  callbackPort?: number;
   /** Messages for the person. */
   out: (message: string) => void;
   fetchImpl?: typeof fetch;
@@ -37,6 +40,8 @@ export async function runCommand(name: CommandName, args: string[], ctx: Command
         openBrowser: ctx.openBrowser,
         readLine: ctx.readLine,
         out: ctx.out,
+        clients: ctx.clients,
+        callbackPort: ctx.callbackPort,
       });
       ctx.out(`Signed in to ${host}. Session saved in the ${result.kind === "keychain" ? "system keychain" : `file ${result.location}`}.`);
       if (result.note) ctx.out(`Note: ${result.note}.`);

@@ -4,7 +4,7 @@ import { combineTokenProviders, envTokenProvider, storedTokenProvider } from "./
 import { createBridge } from "./bridge.js";
 import { combineRemotes } from "./combine.js";
 import { isCommand, runCommand } from "./commands.js";
-import { DefaultStore } from "./credentials.js";
+import { DefaultStore, FileClientCache } from "./credentials.js";
 import { connectRemote, DEFAULT_BASE_URL, KNOWN_PACKAGES, PackageNotGrantedError, parsePackages } from "./remote.js";
 import { uploadHostsFromEnv } from "./upload.js";
 import { VERSION } from "./version.js";
@@ -38,7 +38,7 @@ async function main(): Promise<void> {
   }
   const store = new DefaultStore();
   if (isCommand(args[0])) {
-    process.exitCode = await runCommand(args[0], args.slice(1), { baseUrl, store, out: (message) => void process.stderr.write(`${message}\n`) });
+    process.exitCode = await runCommand(args[0], args.slice(1), { baseUrl, store, clients: new FileClientCache(), out: (message) => void process.stderr.write(`${message}\n`) });
     return;
   }
   const packages = parsePackages(args);

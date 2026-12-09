@@ -36,6 +36,72 @@ export interface CredentialStore {
   clear(host: string): Promise<void>;
 }
 
+/**
+ * The sign-in client the server registered for this program (public information, no secret). It is kept across logins
+ * and logouts: registering a new client at every login would leave an orphan on the server each time.
+ */
+export interface RegisteredClient {
+  client_id: string;
+  redirect_uri: string;
+}
+
+export interface ClientCache {
+  load(issuer: string): Promise<RegisteredClient | undefined>;
+  save(issuer: string, client: RegisteredClient): Promise<void>;
+  /** The server refused this client: forget it. */
+  forget(issuer: string): Promise<void>;
+}
+
+/** A small JSON file next to the credentials. Any failure to read or write it only means "register again". */
+export class FileClientCache implements ClientCache {
+  constructor(private readonly path: string = join(configDir(), "client.json")) {}
+
+  private async readAll(): Promise<Record<string, RegisteredClient>> {
+    try {
+      const parsed = JSON.parse(await readFile(this.path, "utf8")) as Record<string, Partial<RegisteredClient>>;
+      const out: Record<string, RegisteredClient> = {};
+      for (const [issuer, value] of Object.entries(parsed)) {
+        if (typeof value?.client_id === "string" && typeof value.redirect_uri === "string") {
+          out[issuer] = { client_id: value.client_id, redirect_uri: value.redirect_uri };
+        }
+      }
+      return out;
+    } catch {
+      return {};
+    }
+  }
+
+  private async writeAll(all: Record<string, RegisteredClient>): Promise<void> {
+    try {
+      const folder = dirname(this.path);
+      const created = await mkdir(folder, { recursive: true, mode: 0o700 });
+      if (created) await chmod(folder, 0o700).catch(() => undefined);
+      const temporary = `${this.path}.${randomBytes(6).toString("hex")}.tmp`;
+      await writeFile(temporary, JSON.stringify(all, null, 2), { mode: 0o600, flag: "wx" });
+      await rename(temporary, this.path);
+    } catch {
+      // not being able to remember the client costs one more registration, never the login
+    }
+  }
+
+  async load(issuer: string) {
+    return (await this.readAll())[issuer];
+  }
+
+  async save(issuer: string, client: RegisteredClient) {
+    const all = await this.readAll();
+    all[issuer] = client;
+    await this.writeAll(all);
+  }
+
+  async forget(issuer: string) {
+    const all = await this.readAll();
+    if (!(issuer in all)) return;
+    delete all[issuer];
+    await this.writeAll(all);
+  }
+}
+
 const SERVICE = "lab019-mcp";
 
 interface KeyringEntry {

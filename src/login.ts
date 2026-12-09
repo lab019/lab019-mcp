@@ -153,12 +153,12 @@ async function defaultReadLine(prompt: string): Promise<string> {
   }
 }
 
-/** Asks the authorization endpoint whether it still accepts the client: a redirect means yes, a 4xx means it does not know it. */
+/** Asks the authorization endpoint whether it still accepts the client: a redirect means yes, 400/401/404 mean it does not know it. */
 async function clientIsAccepted(authorizeUrl: string, fetchImpl: typeof fetch): Promise<boolean> {
   try {
     const response = await fetchImpl(authorizeUrl, { redirect: "manual", signal: AbortSignal.timeout(15_000) });
     await response.body?.cancel().catch(() => undefined);
-    return !(response.status >= 400 && response.status < 500);
+    return ![400, 401, 404].includes(response.status); // 408, 429, 403 of a WAF... are not "the server does not know it"
   } catch {
     return true; // cannot tell (network): keep the client, the login itself will say what is wrong
   }

@@ -77,8 +77,13 @@ export class FileClientCache implements ClientCache {
       const created = await mkdir(folder, { recursive: true, mode: 0o700 });
       if (created) await chmod(folder, 0o700).catch(() => undefined);
       const temporary = `${this.path}.${randomBytes(6).toString("hex")}.tmp`;
-      await writeFile(temporary, JSON.stringify(all, null, 2), { mode: 0o600, flag: "wx" });
-      await rename(temporary, this.path);
+      try {
+        await writeFile(temporary, JSON.stringify(all, null, 2), { mode: 0o600, flag: "wx" });
+        await rename(temporary, this.path);
+      } catch (error) {
+        await rm(temporary, { force: true });
+        throw error;
+      }
     } catch {
       // not being able to remember the client costs one more registration, never the login
     }

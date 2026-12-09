@@ -42,7 +42,7 @@ The arguments are the tool packages to forward. Pick the ones you need:
 | `attendance` | `https://mcp.lab019.ai/attendance` | Human support: queue, requests and conversations, team, scheduled callbacks, closing conversations, tagging review and reports by period. |
 | `knowledge` | `https://mcp.lab019.ai/knowledge` | What the agent knows: file base, the organization's brain, specialist memory, web search and reading, and the Lab019 manual. |
 | `data` | `https://mcp.lab019.ai/data` | The organization's data: collection structure and records, and analysis sources. |
-| `content` | `https://mcp.lab019.ai/content` | Content for conversations: artifacts, images, lists and charts. |
+| `content` | `https://mcp.lab019.ai/content` | Content for conversations: artifacts and file conversion. |
 | `routines` | `https://mcp.lab019.ai/routines` | What runs on its own: schedules and the Operation inbox. |
 | `account` | `https://mcp.lab019.ai/account` | Account administration: members, wallet balance and usage, cost caps, organization secrets, Google and Microsoft connections, child accounts, subscription, audit and data-subject requests. |
 | `essentials` | `https://mcp.lab019.ai/essentials` | The basics that support the agent: conversation control, messaging the conversation's contact and utilities. |

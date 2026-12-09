@@ -42,7 +42,7 @@ Os argumentos são os pacotes de ferramentas a repassar. Escolha os que vai usar
 | `attendance` | `https://mcp.lab019.ai/attendance` | Atendimento humano: fila, pedidos e conversas, equipe, retornos agendados, encerramento de conversas, revisão de etiquetas e relatórios por período. |
 | `knowledge` | `https://mcp.lab019.ai/knowledge` | O que o agente sabe: base de arquivos, o cérebro da organização, memória do especialista, busca e leitura na web e o manual do Lab019. |
 | `data` | `https://mcp.lab019.ai/data` | Os dados da organização: estrutura e registros das coleções e fontes de análise. |
-| `content` | `https://mcp.lab019.ai/content` | Conteúdo para as conversas: artefatos, imagens, listas e gráficos. |
+| `content` | `https://mcp.lab019.ai/content` | Conteúdo para as conversas: artefatos e conversão de arquivos. |
 | `routines` | `https://mcp.lab019.ai/routines` | O que roda sozinho: agendamentos e a caixa de entrada da Operação. |
 | `account` | `https://mcp.lab019.ai/account` | Administração da conta: membros, saldo e uso, tetos de custo, segredos da organização, conexões Google e Microsoft, contas filhas, assinatura, auditoria e pedidos de titulares de dados. |
 | `essentials` | `https://mcp.lab019.ai/essentials` | O básico que sustenta o agente: controle da conversa, mensagem ao contato da conversa e utilidades. |

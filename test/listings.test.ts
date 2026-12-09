@@ -31,6 +31,9 @@ describe("directory listings do not offer the voice package", () => {
     }
     for (const file of ["README.md", "README.pt-BR.md"]) {
       expect(read(file), file).not.toMatch(/mcp\.lab019\.ai\/voice|`voice`/);
+      expect(read(file), file).not.toMatch(
+        /generate_image|edit_image|list_image_models/,
+      );
     }
   });
 });

@@ -29,7 +29,8 @@ export function envTokenProvider(env: NodeJS.ProcessEnv = process.env): TokenPro
   return {
     getToken: () => {
       const value = env.LAB019_TOKEN?.trim();
-      return value ? value : undefined;
+      // a literal `${user_config...}` is the .mcpb client leaving the empty field unsubstituted: no token was given
+      return value && !value.startsWith("${") ? value : undefined;
     },
   };
 }
@@ -97,14 +98,24 @@ export function storedTokenProvider(options: StoredTokenOptions): TokenProvider 
     try {
       const renewed = await refreshTokens(tried, options.fetchImpl, now);
       current = renewed; // in memory first: the old refresh token is spent now
-      // A logout made while the server was answering must not be undone by this save.
-      const stillThere = await options.store.load(options.host).then(
-        (value) => value !== undefined,
-        () => true, // cannot tell: do not drop the only good pair
-      );
-      if (!stillThere && !unsaved) {
-        current = undefined;
-        return false;
+      // The store may have changed while the server was answering: a logout must not be undone by this save, and
+      // a new login (or another process's renewal) must not be overwritten by this older pair.
+      let latest: StoredCredentials | undefined;
+      let readable = true;
+      try {
+        latest = await options.store.load(options.host);
+      } catch {
+        readable = false; // cannot tell: do not drop the only good pair
+      }
+      if (readable && !unsaved) {
+        if (!latest) {
+          current = undefined;
+          return false;
+        }
+        if (latest.access_token !== tried.access_token) {
+          current = latest;
+          return true;
+        }
       }
       try {
         await options.store.save(options.host, renewed);

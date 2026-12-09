@@ -249,6 +249,8 @@ describe("the saved session", () => {
     const stored = storedTokenProvider({ store, host, ...QUIET });
     expect(await combineTokenProviders(envTokenProvider({ LAB019_TOKEN: "personal" }), stored).getToken()).toBe("personal");
     expect(await combineTokenProviders(envTokenProvider({}), stored).getToken()).toBe(oauth.lastAccessToken());
+    // the .mcpb leaves an empty field as the literal placeholder: that is no token, the saved session is used
+    expect(await combineTokenProviders(envTokenProvider({ LAB019_TOKEN: "${user_config.token}" }), stored).getToken()).toBe(oauth.lastAccessToken());
     const empty = combineTokenProviders(envTokenProvider({}), storedTokenProvider({ store: new FileStore(join(dir, "none.json")), host: HOST, ...QUIET }));
     await expect(authedFetch(empty, async () => new Response(null))("https://x.invalid/")).rejects.toThrow(/npx lab019-mcp login.*LAB019_TOKEN/);
   });

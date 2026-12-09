@@ -35,7 +35,8 @@
       "title": "Lab019 personal token (optional)",
       "description": "Optional. Leave empty and run \"npx lab019-mcp login\" once in a terminal to sign in with your browser: the session is kept in the system keychain. A personal token pasted here wins over the saved session and is kept in the system keychain by Claude Desktop.",
       "sensitive": true,
-      "required": false
+      "required": false,
+      "default": ""
     },
     "package": {
       "type": "string",

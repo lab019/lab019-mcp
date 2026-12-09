@@ -71,14 +71,29 @@ export function remoteUrl(baseUrl: string, pkg: string): URL {
   return url;
 }
 
-/** `fetch` that injects an `Authorization: Bearer` read at the time of each call. */
+/**
+ * `fetch` that injects an `Authorization: Bearer` read at the time of each call. After a 401 it asks the token
+ * source for a newer token (a renewed session) and retries the call once, only when the request can be sent again
+ * (no stream body, not a `Request` object): the MCP SDK sends string bodies.
+ */
 export function authedFetch(tokens: TokenProvider, inner: typeof fetch = fetch): typeof fetch {
-  return async (input, init) => {
-    const token = await tokens.getToken();
-    if (!token) throw new MissingTokenError();
+  const send = async (input: Parameters<typeof fetch>[0], init: Parameters<typeof fetch>[1], token: string) => {
     const headers = new Headers(init?.headers);
     headers.set("Authorization", `Bearer ${token}`);
     return inner(input, { ...init, headers });
+  };
+  return async (input, init) => {
+    const token = await tokens.getToken();
+    if (!token) throw new MissingTokenError();
+    const response = await send(input, init, token);
+    const body = init?.body as { getReader?: unknown } | null | undefined;
+    const reusable = !(input instanceof Request) && !(body && typeof body === "object" && "getReader" in body);
+    if (response.status !== 401 || !tokens.refresh || !reusable) return response;
+    if (!(await tokens.refresh())) return response;
+    const renewed = await tokens.getToken();
+    if (!renewed || renewed === token) return response;
+    await response.body?.cancel().catch(() => undefined);
+    return send(input, init, renewed);
   };
 }
 

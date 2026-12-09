@@ -95,7 +95,7 @@ describe("forwarding to the remote", () => {
 
     edge.validTokens.delete("tok-new");
     const revoked = client.callTool({ name: "ping", arguments: {} });
-    await expect(revoked).rejects.toThrow(/invalid, revoked or missing/);
+    await expect(revoked).rejects.toThrow(/invalid, revoked or expired/);
     await expect(revoked).rejects.not.toThrow(/tok-new/);
     await expect(client.listTools()).rejects.toThrow(/revoked/);
   });
@@ -146,7 +146,7 @@ describe("packages", () => {
     await expect(unknown).rejects.not.toThrow(/tok-ok/);
 
     edge.validTokens.clear();
-    await expect(client.callTool({ name: "send_campaign", arguments: {} })).rejects.toThrow(/invalid, revoked or missing/);
+    await expect(client.callTool({ name: "send_campaign", arguments: {} })).rejects.toThrow(/invalid, revoked or expired/);
     await expect(client.listTools()).rejects.toThrow(/revoked/);
   });
 });

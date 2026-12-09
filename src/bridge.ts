@@ -19,7 +19,7 @@ import {
   ReadResourceResultSchema,
   type ServerCapabilities,
 } from "@modelcontextprotocol/sdk/types.js";
-import { isAuthError } from "./errors.js";
+import { AUTH_FAILED_MESSAGE, isAuthError } from "./errors.js";
 import { VERSION } from "./version.js";
 import {
   UPLOAD_TOOL_NAME,
@@ -61,10 +61,7 @@ export function createBridge({ remote, upload }: BridgeOptions): Server {
       return await run();
     } catch (error) {
       if (isAuthError(error)) {
-        throw new McpError(
-          ErrorCode.InternalError,
-          "Lab019 token invalid, revoked or missing (HTTP 401): create a new personal token and update LAB019_TOKEN.",
-        );
+        throw new McpError(ErrorCode.InternalError, AUTH_FAILED_MESSAGE);
       }
       throw error;
     }

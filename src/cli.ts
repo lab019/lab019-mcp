@@ -38,7 +38,8 @@ async function main(): Promise<void> {
   }
   const store = new DefaultStore();
   if (isCommand(args[0])) {
-    process.exit(await runCommand(args[0], args.slice(1), { baseUrl, store, out: (message) => void process.stderr.write(`${message}\n`) }));
+    process.exitCode = await runCommand(args[0], args.slice(1), { baseUrl, store, out: (message) => void process.stderr.write(`${message}\n`) });
+    return;
   }
   const packages = parsePackages(args);
   if (packages.length === 0) {

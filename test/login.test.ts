@@ -101,18 +101,30 @@ describe("login", () => {
     await expect(login({ baseUrl: oauth.baseUrl, pkg: "campaigns", store, openBrowser: refuse, out: () => undefined })).rejects.toThrow(/refused: access_denied/);
     await expect(login({ baseUrl: oauth.baseUrl, pkg: "campaigns", store, openBrowser: () => undefined, out: () => undefined, timeoutMs: 150 })).rejects.toThrow(/Timed out waiting/);
 
-    // discovery: no sign-in server on plain http outside localhost, and an issuer that does not match is refused
-    const fakeFetch = (issuer: string, metaIssuer?: string): typeof fetch => async (input) => {
-      const url = String(input);
-      if (url.includes("oauth-protected-resource")) return new Response(JSON.stringify({ authorization_servers: [issuer] }), { status: 200 });
-      if (url.includes("oauth-authorization-server")) {
-        const base = issuer.replace(/\/+$/, "");
-        return new Response(JSON.stringify({ issuer: metaIssuer ?? issuer, authorization_endpoint: `${base}/a`, token_endpoint: `${base}/t`, registration_endpoint: `${base}/r` }), { status: 200 });
-      }
-      return new Response(null, { status: 401 });
+    // discovery: a poisoned or hostile server cannot take the sign-in elsewhere
+    const discover = (base: string, issuer: string, edit: (m: Record<string, unknown>) => void = () => undefined, resourceUrl?: string): Promise<unknown> => {
+      const meta: Record<string, unknown> = { issuer, authorization_endpoint: `${issuer}/a`, token_endpoint: `${issuer}/t`, registration_endpoint: `${issuer}/r` };
+      edit(meta);
+      const fake: typeof fetch = async (input) => {
+        const url = String(input);
+        if (url.includes("oauth-protected-resource")) {
+          return new Response(JSON.stringify({ ...(resourceUrl ? { resource: resourceUrl } : {}), authorization_servers: [issuer] }), { status: 200 });
+        }
+        if (url.includes("oauth-authorization-server")) return new Response(JSON.stringify(meta), { status: 200 });
+        return new Response(null, { status: 401 });
+      };
+      return discoverEndpoints(base, "campaigns", fake);
     };
-    await expect(discoverEndpoints("https://mcp.lab019.ai", "campaigns", fakeFetch("http://evil.example/auth/v1"))).rejects.toThrow(/https/);
-    await expect(discoverEndpoints("https://mcp.lab019.ai", "campaigns", fakeFetch("https://app.lab019.ai/auth/v1", "https://evil.example/auth/v1"))).rejects.toThrow(/issuer/);
-    await expect(discoverEndpoints("https://mcp.lab019.ai", "campaigns", fakeFetch("https://app.lab019.ai/auth/v1"))).resolves.toMatchObject({ issuer: "https://app.lab019.ai/auth/v1" });
+    const lab019 = "https://mcp.lab019.ai";
+    const good = "https://app.lab019.ai/auth/v1";
+    await expect(discover(lab019, "http://app.lab019.ai/auth/v1")).rejects.toThrow(/https/);
+    await expect(discover("https://mcp.example.org", "http://localhost:9/auth/v1")).rejects.toThrow(/https/); // http loopback only for a local server
+    await expect(discover(lab019, "https://evil.example/auth/v1")).rejects.toThrow(/not a Lab019 server/);
+    await expect(discover(lab019, good, (m) => (m.issuer = "https://evil.example/auth/v1"))).rejects.toThrow(/issuer/);
+    await expect(discover(lab019, good, (m) => delete m.issuer)).rejects.toThrow(/issuer/);
+    await expect(discover(lab019, good, (m) => (m.token_endpoint = "https://evil.example/t"))).rejects.toThrow(/not on the issuer's server/);
+    await expect(discover(lab019, good, () => undefined, "https://evil.example/campaigns")).rejects.toThrow(/another server/);
+    await expect(discover(lab019, good, () => undefined, `${lab019}/campaigns`)).resolves.toMatchObject({ issuer: good });
+    await expect(discover("http://127.0.0.1:9", "http://127.0.0.1:9/auth/v1")).resolves.toMatchObject({ issuer: "http://127.0.0.1:9/auth/v1" });
   });
 });

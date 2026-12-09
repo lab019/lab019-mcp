@@ -45,12 +45,18 @@ export async function runCommand(name: CommandName, args: string[], ctx: Command
       }
       return 0;
     } catch (error) {
-      ctx.out(`Sign-in failed: ${error instanceof OAuthError ? error.message : (error as Error).message}`);
+      const message = error instanceof OAuthError ? error.message : String((error as Error).message ?? error);
+      ctx.out(`Sign-in failed: ${message.length > 300 ? `${message.slice(0, 300)}…` : message}`);
       return 1;
     }
   }
   if (name === "logout") {
-    await ctx.store.clear(host);
+    try {
+      await ctx.store.clear(host);
+    } catch (error) {
+      ctx.out(`Sign-out incomplete: ${(error as Error).message}`);
+      return 1;
+    }
     ctx.out(
       `Signed out of ${host} on this computer: the saved session was deleted. ` +
         "To cut access on the platform too, revoke the connection in your Lab019 account.",

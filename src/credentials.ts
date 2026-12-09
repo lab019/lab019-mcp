@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -77,31 +78,44 @@ function parse(raw: string | null | undefined): StoredCredentials | undefined {
 export class FileStore implements CredentialStore {
   constructor(private readonly path: string = join(configDir(), "credentials.json")) {}
 
+  /** Absent file: empty. A file that exists but cannot be read is an error, never "empty" (a save would erase the other hosts). */
   private async readAll(): Promise<Record<string, StoredCredentials>> {
+    let raw: string;
     try {
-      const parsed = JSON.parse(await readFile(this.path, "utf8")) as Record<string, unknown>;
-      const out: Record<string, StoredCredentials> = {};
-      for (const [host, value] of Object.entries(parsed)) {
-        const credentials = parse(JSON.stringify(value));
-        if (credentials) out[host] = credentials;
-      }
-      return out;
-    } catch {
-      return {};
+      raw = await readFile(this.path, "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
+      throw new Error(`the credentials file ${this.path} cannot be read (${(error as NodeJS.ErrnoException).code ?? "error"})`);
     }
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = JSON.parse(raw) as Record<string, unknown>;
+    } catch {
+      throw new Error(`the credentials file ${this.path} is not valid JSON: fix or delete it`);
+    }
+    const out: Record<string, StoredCredentials> = {};
+    for (const [host, value] of Object.entries(parsed)) {
+      const credentials = parse(JSON.stringify(value));
+      if (credentials) out[host] = credentials;
+    }
+    return out;
   }
 
   private async writeAll(all: Record<string, StoredCredentials>): Promise<void> {
-    await mkdir(dirname(this.path), { recursive: true, mode: 0o700 });
-    await chmod(dirname(this.path), 0o700).catch(() => undefined); // a folder that already existed keeps its old mode otherwise
-    const temporary = `${this.path}.${process.pid}.tmp`;
-    await writeFile(temporary, JSON.stringify(all, null, 2), { mode: 0o600 });
-    await chmod(temporary, 0o600).catch(() => undefined);
+    const folder = dirname(this.path);
+    const created = await mkdir(folder, { recursive: true, mode: 0o700 });
+    if (created) await chmod(folder, 0o700).catch(() => undefined); // only a folder made here: never change the mode of one that was already there
+    const temporary = `${this.path}.${randomBytes(6).toString("hex")}.tmp`;
+    await writeFile(temporary, JSON.stringify(all, null, 2), { mode: 0o600, flag: "wx" }); // new file, never through a planted symlink
     await rename(temporary, this.path);
   }
 
   async load(host: string) {
-    return (await this.readAll())[host];
+    try {
+      return (await this.readAll())[host];
+    } catch {
+      return undefined; // unreadable counts as no login here; `save` refuses to overwrite it
+    }
   }
 
   async save(host: string, credentials: StoredCredentials): Promise<SaveResult> {
@@ -112,7 +126,13 @@ export class FileStore implements CredentialStore {
   }
 
   async clear(host: string) {
-    const all = await this.readAll();
+    let all: Record<string, StoredCredentials>;
+    try {
+      all = await this.readAll();
+    } catch {
+      await rm(this.path, { force: true }); // nothing valid in it to keep: a logout still has to end the login
+      return;
+    }
     if (!(host in all)) return;
     delete all[host];
     if (Object.keys(all).length === 0) await rm(this.path, { force: true });
@@ -132,9 +152,16 @@ export class KeychainStore implements CredentialStore {
     try {
       return parse(this.entry(host).getPassword());
     } catch {
-      return undefined; // keychain locked or unavailable: the file store still gets a look
+      // Locked, or refusing this program (the macOS keychain asks per binary): the file store still gets a look,
+      // and the person is told once on stderr, since "not signed in" would be a misleading answer.
+      if (!KeychainStore.warned) {
+        KeychainStore.warned = true;
+        process.stderr.write("lab019-mcp: warning: the system keychain could not be read; run `npx lab019-mcp login` again if you are not signed in.\n");
+      }
+      return undefined;
     }
   }
+  private static warned = false;
 
   async save(host: string, credentials: StoredCredentials): Promise<SaveResult> {
     this.entry(host).setPassword(JSON.stringify(credentials));
@@ -142,11 +169,7 @@ export class KeychainStore implements CredentialStore {
   }
 
   async clear(host: string) {
-    try {
-      this.entry(host).deletePassword();
-    } catch {
-      // nothing to delete, or keychain unavailable
-    }
+    this.entry(host).deletePassword(); // an error here is a real failure to delete: the caller says so
   }
 }
 
@@ -181,9 +204,11 @@ export class DefaultStore implements CredentialStore {
         const saved = await keychain.save(host, credentials);
         await this.file.clear(host); // a stale copy in the file would outlive a logout from the keychain
         return saved;
-      } catch (error) {
+      } catch {
         const saved = await this.file.save(host, credentials);
-        return { ...saved, note: `the system keychain refused the token (${(error as Error).message}); saved in a file instead` };
+        // an older session left in the keychain would be read first and shadow this one
+        await keychain.clear(host).catch(() => undefined);
+        return { ...saved, note: "the system keychain refused to store the session; saved in a file instead" };
       }
     }
     const saved = await this.file.save(host, credentials);
@@ -198,7 +223,13 @@ export class DefaultStore implements CredentialStore {
 
   async clear(host: string) {
     const keychain = await this.getKeychain();
-    await keychain?.clear(host);
+    let failure: unknown;
+    try {
+      await keychain?.clear(host);
+    } catch (error) {
+      failure = error;
+    }
     await this.file.clear(host);
+    if (failure) throw new Error("the saved session could not be deleted from the system keychain: delete it there (service \"lab019-mcp\")");
   }
 }

@@ -23,6 +23,7 @@ beforeEach(async () => {
 afterEach(async () => oauth.close());
 
 const HOST = "mcp.lab019.ai";
+const QUIET = { retryDelayMs: 0, warn: () => undefined };
 const browser = async (url: string) => void (await (await fetch(url)).arrayBuffer());
 
 async function signedIn(): Promise<string> {
@@ -38,7 +39,7 @@ describe("the saved session", () => {
     const host = await signedIn();
     const first = (await store.load(host)) as StoredCredentials;
     oauth.expiresIn = 3600;
-    const provider = storedTokenProvider({ store, host });
+    const provider = storedTokenProvider({ store, host, ...QUIET });
     const token = await provider.getToken();
     expect(token).toBe(oauth.lastAccessToken());
     expect(token).not.toBe(first.access_token);
@@ -57,11 +58,11 @@ describe("the saved session", () => {
       seenTokens.push(bearer);
       return new Response(null, { status: bearer === before ? 401 : 200 });
     };
-    expect((await authedFetch(storedTokenProvider({ store, host }), inner)("https://x.invalid/campaigns")).status).toBe(200);
+    expect((await authedFetch(storedTokenProvider({ store, host, ...QUIET }), inner)("https://x.invalid/campaigns")).status).toBe(200);
     expect(seenTokens).toEqual([before, oauth.lastAccessToken()]);
 
     // another bridge process renewed first: the refresh token here is spent, its new pair is in the store
-    const stale = storedTokenProvider({ store, host });
+    const stale = storedTokenProvider({ store, host, ...QUIET });
     await stale.getToken();
     await store.save(host, { ...((await store.load(host)) as StoredCredentials), access_token: "at-from-other-process", refresh_token: "rt-from-other-process" });
     oauth.validRefreshTokens.clear();
@@ -75,8 +76,42 @@ describe("the saved session", () => {
       revokedCalls += 1;
       return new Response(null, { status: 401 });
     };
-    expect((await authedFetch(storedTokenProvider({ store, host }), dead)("https://x.invalid/campaigns")).status).toBe(401);
+    expect((await authedFetch(storedTokenProvider({ store, host, ...QUIET }), dead)("https://x.invalid/campaigns")).status).toBe(401);
     expect(revokedCalls).toBe(1);
+    expect(oauth.seen.tokenForms.at(-1)?.get("refresh_token")).toBe("rt-dead"); // it did try to renew, and was refused
+
+    // the server busy (429) is not a revocation: the session is kept, and the server is not hammered on every call
+    await store.save(host, { ...((await store.load(host)) as StoredCredentials), access_token: "at-old", refresh_token: "rt-live", expires_at: Date.now() + 1000 });
+    let busy = 0;
+    const tooBusy: typeof fetch = async () => {
+      busy += 1;
+      return new Response(JSON.stringify({ error: "rate_limited" }), { status: 429 });
+    };
+    const patient = storedTokenProvider({ store, host, fetchImpl: tooBusy, ...QUIET });
+    expect(await patient.getToken()).toBe("at-old"); // still the old token; the server answers for it
+    expect(await patient.refresh?.()).toBe(false);
+    expect(busy).toBe(1); // the second call within the cooldown does not ask again
+    expect(((await store.load(host)) as StoredCredentials).refresh_token).toBe("rt-live");
+
+    // the renewed pair could not be written: it is kept in memory (the old refresh token is spent) and the next renewal uses it
+    const failing = new Proxy(store, {
+      get: (target, key) => (key === "save" ? async () => Promise.reject(new Error("disk full")) : Reflect.get(target, key, target)),
+    });
+    const freshHost = await signedIn(); // a new login: a refresh token the server still honors
+    await store.save(freshHost, { ...((await store.load(freshHost)) as StoredCredentials), access_token: "at-exp", expires_at: Date.now() + 1000 });
+    const warnings: string[] = [];
+    const unlucky = storedTokenProvider({ store: failing, host, retryDelayMs: 0, warn: (m) => warnings.push(m) });
+    const viaMemory = await unlucky.getToken();
+    expect(viaMemory).toBe(oauth.lastAccessToken());
+    expect(warnings.join(" ")).toMatch(/could not save the renewed session \(disk full\)/);
+    expect(await unlucky.getToken()).toBe(viaMemory);
+
+    // a logout made while the bridge runs is honored: a renewal does not bring the login back
+    const running = storedTokenProvider({ store, host, ...QUIET });
+    await running.getToken();
+    await store.clear(host);
+    expect(await running.refresh?.()).toBe(false);
+    expect(await store.load(host)).toBeUndefined();
   });
 
   // Criterion 3: token in the system keychain, the file only as a declared fallback, LAB019_TOKEN as the alternative.
@@ -130,7 +165,7 @@ describe("the saved session", () => {
     };
     const cases: [string, ConstructorParameters<typeof DefaultStore>[1], ConstructorParameters<typeof DefaultStore>[2], RegExp][] = [
       ["none.json", {}, async () => undefined, /keychain is not available here; saved in a file/],
-      ["refuse.json", {}, async () => refusing, /refused the token \(locked\)/],
+      ["refuse.json", {}, async () => refusing, /refused to store the session/],
       ["forced.json", { LAB019_CREDENTIALS: "file" }, async () => ({ Entry }), /LAB019_CREDENTIALS=file: saved in a file/],
     ];
     for (const [name, env, loader, note] of cases) {
@@ -148,12 +183,34 @@ describe("the saved session", () => {
     expect(await one.load("a.example")).toBeUndefined();
     expect(await one.load("b.example")).toBeDefined();
 
+    // a keychain that refuses the new session must not leave the old one behind to shadow it
+    const staleSecrets = new Map<string, string>([[`lab019-mcp/${HOST}`, JSON.stringify({ ...credentials, access_token: "stale-in-keychain" })]]);
+    class StaleEntry {
+      constructor(
+        private readonly service: string,
+        private readonly account: string,
+      ) {}
+      setPassword() {
+        throw new Error("too big");
+      }
+      getPassword() {
+        return staleSecrets.get(`${this.service}/${this.account}`) ?? null;
+      }
+      deletePassword() {
+        return staleSecrets.delete(`${this.service}/${this.account}`);
+      }
+    }
+    const shadow = new DefaultStore(new FileStore(join(dir, "shadow.json")), {}, async () => ({ Entry: StaleEntry }));
+    await shadow.save(HOST, credentials);
+    expect(staleSecrets.size).toBe(0);
+    expect((await shadow.load(HOST))?.access_token).toBe("at");
+
     // LAB019_TOKEN wins over the saved session; with neither, the error says how to sign in
     const host = await signedIn();
-    const stored = storedTokenProvider({ store, host });
+    const stored = storedTokenProvider({ store, host, ...QUIET });
     expect(await combineTokenProviders(envTokenProvider({ LAB019_TOKEN: "personal" }), stored).getToken()).toBe("personal");
     expect(await combineTokenProviders(envTokenProvider({}), stored).getToken()).toBe(oauth.lastAccessToken());
-    const empty = combineTokenProviders(envTokenProvider({}), storedTokenProvider({ store: new FileStore(join(dir, "none.json")), host: HOST }));
+    const empty = combineTokenProviders(envTokenProvider({}), storedTokenProvider({ store: new FileStore(join(dir, "none.json")), host: HOST, ...QUIET }));
     await expect(authedFetch(empty, async () => new Response(null))("https://x.invalid/")).rejects.toThrow(/npx lab019-mcp login.*LAB019_TOKEN/);
   });
 });
@@ -192,7 +249,7 @@ describe("the bridge with a saved session", () => {
     // the platform revokes the connection: access token and refresh token stop working
     edge.validTokens.clear();
     oauth.validRefreshTokens.clear();
-    await expect(client.callTool({ name: "ping", arguments: { text: "y" } })).rejects.toThrow(/login/);
+    await expect(client.callTool({ name: "ping", arguments: { text: "y" } })).rejects.toThrow(/npx lab019-mcp login/);
     await client.close();
   }, 60_000);
 });

@@ -19,16 +19,26 @@ export class OAuthError extends Error {
 }
 
 const LOOPBACK = ["localhost", "127.0.0.1", "[::1]"];
+const TIMEOUT_MS = 15_000;
+const PACKAGE_NAME = /^[a-z0-9][a-z0-9_-]*$/i;
 
-/** https only (http on localhost): the sign-in never travels in clear text. */
-function requireSecure(raw: unknown, what: string): URL {
+/** Every call of the sign-in: bounded in time and never following a redirect (it would carry the code or the refresh token along). */
+const guarded = (init: RequestInit = {}): RequestInit => ({ ...init, redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS) });
+
+/** A short, printable code out of what a server sent as `error`: no escape sequences, no long text. */
+function safeCode(value: unknown): string {
+  return typeof value === "string" && /^[A-Za-z0-9_]{1,40}$/.test(value) ? value : "";
+}
+
+/** https only (http on localhost, and only when `allowLoopback`): the sign-in never travels in clear text. */
+function requireSecure(raw: unknown, what: string, allowLoopback = true): URL {
   let url: URL;
   try {
     url = new URL(String(raw));
   } catch {
     throw new OAuthError(`The authorization server sent an invalid ${what}.`);
   }
-  if (url.protocol !== "https:" && !(url.protocol === "http:" && LOOPBACK.includes(url.hostname))) {
+  if (url.protocol !== "https:" && !(allowLoopback && url.protocol === "http:" && LOOPBACK.includes(url.hostname))) {
     throw new OAuthError(`The ${what} of the authorization server must use https (http only on localhost).`);
   }
   return url;
@@ -37,7 +47,7 @@ function requireSecure(raw: unknown, what: string): URL {
 async function getJson(fetchImpl: typeof fetch, url: URL, what: string): Promise<Record<string, unknown>> {
   let response: Response;
   try {
-    response = await fetchImpl(url, { headers: { Accept: "application/json", "User-Agent": `lab019-mcp/${VERSION}` } });
+    response = await fetchImpl(url, guarded({ headers: { Accept: "application/json", "User-Agent": `lab019-mcp/${VERSION}` } }));
   } catch (error) {
     throw new OAuthError(`Could not reach ${url.host} to read the ${what}: ${(error as Error).message}`);
   }
@@ -55,22 +65,34 @@ async function getJson(fetchImpl: typeof fetch, url: URL, what: string): Promise
  * lists the endpoints. Nothing is hardcoded: the server decides where the sign-in lives.
  */
 export async function discoverEndpoints(baseUrl: string, pkg: string, fetchImpl: typeof fetch = fetch): Promise<OAuthEndpoints> {
+  if (!PACKAGE_NAME.test(pkg)) throw new OAuthError(`Invalid package name: ${JSON.stringify(pkg)}`);
   const resource = new URL(`${baseUrl.replace(/\/+$/, "")}/${pkg}`);
   requireSecure(resource.href, "server address");
+  const local = LOOPBACK.includes(resource.hostname); // http on localhost only when the server itself is local
   let metadataUrl = new URL(`/.well-known/oauth-protected-resource${resource.pathname}`, resource);
   try {
-    const probe = await fetchImpl(resource, { headers: { Accept: "application/json" } });
+    const probe = await fetchImpl(resource, guarded({ headers: { Accept: "application/json" } }));
+    if (probe.status === 404) throw new OAuthError(`Unknown package ${JSON.stringify(pkg)}: ${resource.host} has no package with that name.`);
     const hint = /resource_metadata="([^"]+)"/.exec(probe.headers.get("www-authenticate") ?? "")?.[1];
-    if (hint) metadataUrl = requireSecure(hint, "resource metadata address");
+    if (hint) metadataUrl = requireSecure(hint, "resource metadata address", local);
     await probe.body?.cancel().catch(() => undefined);
-  } catch {
+  } catch (error) {
+    if (error instanceof OAuthError) throw error;
     // the well-known address below is the standard fallback
   }
   const resourceMetadata = await getJson(fetchImpl, metadataUrl, "protected-resource metadata");
+  if (typeof resourceMetadata.resource === "string" && new URL(resourceMetadata.resource).origin !== resource.origin) {
+    throw new OAuthError(`The protected-resource metadata is for another server than ${resource.host}.`);
+  }
   const servers = resourceMetadata.authorization_servers;
   const issuerRaw = Array.isArray(servers) ? servers[0] : undefined;
   if (typeof issuerRaw !== "string") throw new OAuthError(`${resource.host} does not name an authorization server.`);
-  const issuer = requireSecure(issuerRaw, "issuer");
+  const issuer = requireSecure(issuerRaw, "issuer", local);
+  // A Lab019 server (lab019.ai) is signed in at a Lab019 server: a poisoned configuration cannot send the login elsewhere.
+  const inLab019 = (host: string) => host === "lab019.ai" || host.endsWith(".lab019.ai");
+  if (inLab019(resource.hostname) && !inLab019(issuer.hostname)) {
+    throw new OAuthError(`The issuer ${issuer.host} is not a Lab019 server: refusing to sign in there.`);
+  }
   const path = issuer.pathname.replace(/\/+$/, "");
   let meta: Record<string, unknown>;
   try {
@@ -78,14 +100,16 @@ export async function discoverEndpoints(baseUrl: string, pkg: string, fetchImpl:
   } catch {
     meta = await getJson(fetchImpl, new URL(`${issuer.href.replace(/\/+$/, "")}/.well-known/oauth-authorization-server`), "authorization server metadata");
   }
-  // RFC 8414 §3.3: the issuer the metadata names must be the one it was fetched for (defense against mix-up)
-  if (typeof meta.issuer === "string" && meta.issuer.replace(/\/+$/, "") !== issuer.href.replace(/\/+$/, "")) {
-    throw new OAuthError("The authorization server metadata names a different issuer than the one it was found for.");
+  // RFC 8414 §3.3: the metadata must name the issuer it was fetched for (defense against mix-up)
+  if (typeof meta.issuer !== "string" || meta.issuer.replace(/\/+$/, "") !== issuer.href.replace(/\/+$/, "")) {
+    throw new OAuthError("The authorization server metadata does not name the issuer it was found for.");
   }
   const endpoint = (key: string): string => {
     const value = meta[key];
     if (typeof value !== "string") throw new OAuthError(`The authorization server does not advertise ${key}.`);
-    return requireSecure(value, key).href;
+    const url = requireSecure(value, key, local);
+    if (url.origin !== issuer.origin) throw new OAuthError(`The ${key} is not on the issuer's server (${issuer.host}).`);
+    return url.href;
   };
   return {
     issuer: issuer.href.replace(/\/+$/, ""),
@@ -99,17 +123,20 @@ export async function discoverEndpoints(baseUrl: string, pkg: string, fetchImpl:
 export async function registerClient(endpoints: OAuthEndpoints, redirectUri: string, fetchImpl: typeof fetch = fetch): Promise<string> {
   let response: Response;
   try {
-    response = await fetchImpl(endpoints.registration_endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({
-        client_name: "lab019-mcp (local bridge)",
-        redirect_uris: [redirectUri],
-        token_endpoint_auth_method: "none",
-        grant_types: ["authorization_code", "refresh_token"],
-        response_types: ["code"],
+    response = await fetchImpl(
+      endpoints.registration_endpoint,
+      guarded({
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          client_name: "lab019-mcp (local bridge)",
+          redirect_uris: [redirectUri],
+          token_endpoint_auth_method: "none",
+          grant_types: ["authorization_code", "refresh_token"],
+          response_types: ["code"],
+        }),
       }),
-    });
+    );
   } catch (error) {
     throw new OAuthError(`Could not register the sign-in client: ${(error as Error).message}`);
   }
@@ -176,11 +203,14 @@ function toCredentials(
 async function postToken(endpoint: string, form: Record<string, string>, fetchImpl: typeof fetch): Promise<{ ok: boolean; status: number; body: TokenResponse }> {
   let response: Response;
   try {
-    response = await fetchImpl(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
-      body: new URLSearchParams(form).toString(),
-    });
+    response = await fetchImpl(
+      endpoint,
+      guarded({
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+        body: new URLSearchParams(form).toString(),
+      }),
+    );
   } catch (error) {
     throw new OAuthError(`Could not reach the sign-in server: ${(error as Error).message}`);
   }
@@ -202,7 +232,7 @@ export async function exchangeCode(
     { grant_type: "authorization_code", code, redirect_uri: redirectUri, client_id: clientId, code_verifier: verifier },
     fetchImpl,
   );
-  if (!result.ok) throw new OAuthError(`The server refused the sign-in code (HTTP ${result.status}${typeof result.body.error === "string" ? `, ${result.body.error}` : ""}).`);
+  if (!result.ok) throw new OAuthError(`The server refused the sign-in code (HTTP ${result.status}${safeCode(result.body.error) ? `, ${safeCode(result.body.error)}` : ""}).`);
   return toCredentials(result.body, { client_id: clientId, token_endpoint: endpoints.token_endpoint, issuer: endpoints.issuer }, undefined, now);
 }
 

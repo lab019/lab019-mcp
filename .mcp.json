@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "lab019": {
+      "type": "http",
+      "url": "https://mcp.lab019.ai/"
+    }
+  }
+}

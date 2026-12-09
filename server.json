@@ -1,7 +1,7 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.lab019/lab019-mcp",
-  "description": "Open stdio bridge to Lab019's public MCP server, with local contact-spreadsheet upload.",
+  "description": "Lab019's public MCP server (OAuth) and an open stdio bridge with local contact upload.",
   "repository": {
     "url": "https://github.com/lab019/lab019-mcp",
     "source": "github"
@@ -55,6 +55,12 @@
           "isSecret": false
         }
       ]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.lab019.ai/"
     }
   ]
 }

@@ -1,0 +1,15 @@
+{
+  "name": "lab019",
+  "description": "Lab019 plugins for Claude",
+  "owner": {
+    "name": "Lab019",
+    "url": "https://lab019.ai"
+  },
+  "plugins": [
+    {
+      "name": "lab019",
+      "source": "./",
+      "description": "Build and run your Lab019 agents from Claude: the Lab019 MCP server plus skills to build a specialist and a WhatsApp campaign."
+    }
+  ]
+}

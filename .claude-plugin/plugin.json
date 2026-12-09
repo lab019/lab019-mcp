@@ -1,0 +1,13 @@
+{
+  "name": "lab019",
+  "version": "0.1.0",
+  "description": "Build and run your Lab019 agents from Claude: connects to the Lab019 MCP server (mcp.lab019.ai) and adds skills to build a specialist and a WhatsApp campaign.",
+  "author": {
+    "name": "Lab019",
+    "url": "https://lab019.ai"
+  },
+  "homepage": "https://lab019.ai",
+  "repository": "https://github.com/lab019/lab019-mcp",
+  "license": "MIT",
+  "keywords": ["lab019", "agents", "whatsapp", "campaigns", "mcp"]
+}

@@ -39,7 +39,7 @@ Os argumentos são os pacotes de ferramentas a repassar. Escolha os que vai usar
 | `campaigns` | `https://mcp.lab019.ai/campaigns` | Disparos de mensagens para listas de contatos e seus resultados: criar e validar disparos, jornadas, agendamentos, lista de não contatar, leads bloqueados e relatórios por período. |
 | `builder` | `https://mcp.lab019.ai/builder` | Montar e ajustar os agentes da organização: especialistas, skills, servidores MCP e suas credenciais, jornadas de saída e de voz, modelos e perfis de roteamento. |
 | `channels` | `https://mcp.lab019.ai/channels` | Onde o agente conversa: WhatsApp (números, conexão, perfil), Telegram, chat do site, API pública, webhooks e a sua própria conta Twilio. |
-| `voice` | `https://mcp.lab019.ai/voice` | Voz: números, ligações de saída, ligações pelo WhatsApp, gravações, tronco SIP e o link "me ligue". |
+| `voice` | `https://mcp.lab019.ai/voice` | Voz: números, ligações de saída, ligações pelo WhatsApp, gravações, tronco SIP e o link "me ligue". **Só instalação manual:** não está na listagem do registro, na extensão do Claude nem no plugin, e não vem em `https://mcp.lab019.ai/` nem em `/chatgpt`; peça pelo nome (`npx lab019-mcp voice`). |
 | `attendance` | `https://mcp.lab019.ai/attendance` | Atendimento humano: fila, pedidos e conversas, equipe, retornos agendados, encerramento de conversas, revisão de etiquetas e relatórios por período. |
 | `knowledge` | `https://mcp.lab019.ai/knowledge` | O que o agente sabe: base de arquivos, o cérebro da organização, memória do especialista, busca e leitura na web e o manual do Lab019. |
 | `data` | `https://mcp.lab019.ai/data` | Os dados da organização: estrutura e registros das coleções e fontes de análise. |

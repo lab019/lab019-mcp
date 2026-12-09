@@ -41,7 +41,7 @@
     "package": {
       "type": "string",
       "title": "Tool package(s)",
-      "description": "Which Lab019 package to use (for example, campaigns). Several packages: separate them with commas (campaigns,builder). Packages: campaigns, builder, channels, voice, attendance, knowledge, data, content, routines, account, essentials.",
+      "description": "Which Lab019 package to use (for example, campaigns). Several packages: separate them with commas (campaigns,builder). Packages: campaigns, builder, channels, attendance, knowledge, data, content, routines, account, essentials.",
       "default": "campaigns",
       "required": true
     },

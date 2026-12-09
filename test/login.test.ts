@@ -108,7 +108,7 @@ describe("login", () => {
       const fake: typeof fetch = async (input) => {
         const url = String(input);
         if (url.includes("oauth-protected-resource")) {
-          return new Response(JSON.stringify({ ...(resourceUrl ? { resource: resourceUrl } : {}), authorization_servers: [issuer] }), { status: 200 });
+          return new Response(JSON.stringify({ resource: resourceUrl ?? `${base}/campaigns`, authorization_servers: [issuer] }), { status: 200 });
         }
         if (url.includes("oauth-authorization-server")) return new Response(JSON.stringify(meta), { status: 200 });
         return new Response(null, { status: 401 });
@@ -123,7 +123,7 @@ describe("login", () => {
     await expect(discover(lab019, good, (m) => (m.issuer = "https://evil.example/auth/v1"))).rejects.toThrow(/issuer/);
     await expect(discover(lab019, good, (m) => delete m.issuer)).rejects.toThrow(/issuer/);
     await expect(discover(lab019, good, (m) => (m.token_endpoint = "https://evil.example/t"))).rejects.toThrow(/not on the issuer's server/);
-    await expect(discover(lab019, good, () => undefined, "https://evil.example/campaigns")).rejects.toThrow(/another server/);
+    await expect(discover(lab019, good, () => undefined, "https://evil.example/campaigns")).rejects.toThrow(/is not for/);
     await expect(discover(lab019, good, () => undefined, `${lab019}/campaigns`)).resolves.toMatchObject({ issuer: good });
     await expect(discover("http://127.0.0.1:9", "http://127.0.0.1:9/auth/v1")).resolves.toMatchObject({ issuer: "http://127.0.0.1:9/auth/v1" });
   });

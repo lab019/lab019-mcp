@@ -70,7 +70,14 @@ export function storedTokenProvider(options: StoredTokenOptions): TokenProvider 
 
   const expiring = () => current?.expires_at !== undefined && current.expires_at - skew <= now();
   const load = async () => {
-    const stored = await options.store.load(options.host);
+    let stored: StoredCredentials | undefined;
+    try {
+      stored = await options.store.load(options.host);
+    } catch {
+      // The store cannot be read right now (locked keychain...): that is not a logout. Keep what is in memory.
+      loadedAt = now();
+      return;
+    }
     loadedAt = now();
     if (!stored) {
       current = undefined; // never signed in, or signed out meanwhile
@@ -90,6 +97,15 @@ export function storedTokenProvider(options: StoredTokenOptions): TokenProvider 
     try {
       const renewed = await refreshTokens(tried, options.fetchImpl, now);
       current = renewed; // in memory first: the old refresh token is spent now
+      // A logout made while the server was answering must not be undone by this save.
+      const stillThere = await options.store.load(options.host).then(
+        (value) => value !== undefined,
+        () => true, // cannot tell: do not drop the only good pair
+      );
+      if (!stillThere && !unsaved) {
+        current = undefined;
+        return false;
+      }
       try {
         await options.store.save(options.host, renewed);
         unsaved = false;
@@ -102,13 +118,15 @@ export function storedTokenProvider(options: StoredTokenOptions): TokenProvider 
       if (error instanceof RefreshRejectedError) {
         // maybe another process used this refresh token first: its new pair lands in the store a moment later
         for (let attempt = 0; attempt < 3; attempt += 1) {
-          const latest = await options.store.load(options.host);
+          const latest = await options.store.load(options.host).catch(() => undefined);
           if (latest && latest.access_token !== tried.access_token) {
             current = latest;
+            unsaved = false;
             return true;
           }
           if (retryDelay > 0) await new Promise((resolve) => setTimeout(resolve, retryDelay));
         }
+        cooldownUntil = now() + COOLDOWN_MS; // a spent refresh token is not tried again on every call
       } else {
         cooldownUntil = now() + COOLDOWN_MS; // the server is busy or unreachable: do not hammer it on every call
       }

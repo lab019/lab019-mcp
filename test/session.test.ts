@@ -6,7 +6,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { combineTokenProviders, envTokenProvider, storedTokenProvider } from "../src/auth.js";
-import { DefaultStore, FileStore, type StoredCredentials } from "../src/credentials.js";
+import { DefaultStore, FileStore, StoreUnreadableError, type StoredCredentials } from "../src/credentials.js";
 import { login } from "../src/login.js";
 import { authedFetch } from "../src/remote.js";
 import { startFakeEdge, type FakeEdge } from "./helpers.js";
@@ -112,6 +112,45 @@ describe("the saved session", () => {
     await store.clear(host);
     expect(await running.refresh?.()).toBe(false);
     expect(await store.load(host)).toBeUndefined();
+
+    // the same logout, made while the server is still answering the renewal: the save must not bring the login back
+    const host3 = await signedIn();
+    const racing = storedTokenProvider({
+      store,
+      host: host3,
+      ...QUIET,
+      fetchImpl: async (input, init) => {
+        await store.clear(host3);
+        return fetch(input, init);
+      },
+    });
+    await racing.getToken();
+    expect(await racing.refresh?.()).toBe(false);
+    expect(await store.load(host3)).toBeUndefined();
+    expect(await racing.getToken()).toBeUndefined();
+
+    // a keychain that cannot be read is not a logout: the pair held in memory is kept
+    const host4 = await signedIn();
+    let locked = false;
+    const lockable = new Proxy(store, {
+      get: (target, key) =>
+        key === "load" ? async (h: string) => (locked ? Promise.reject(new StoreUnreadableError("locked")) : target.load(h)) : Reflect.get(target, key, target),
+    });
+    const keeper = storedTokenProvider({ store: lockable, host: host4, ...QUIET });
+    await keeper.getToken();
+    locked = true;
+    expect(await keeper.refresh?.()).toBe(true);
+    expect(await keeper.getToken()).toBe(oauth.lastAccessToken());
+
+    // a refresh token the server no longer honors is tried once, not on every call
+    locked = false;
+    await store.save(host4, { ...((await store.load(host4)) as StoredCredentials), access_token: "at-gone", refresh_token: "rt-gone", expires_at: Date.now() + 1000 });
+    const hopeless = storedTokenProvider({ store, host: host4, ...QUIET });
+    expect(await hopeless.refresh?.()).toBe(false);
+    const posts = oauth.seen.tokenForms.length;
+    expect(await hopeless.refresh?.()).toBe(false);
+    await hopeless.getToken();
+    expect(oauth.seen.tokenForms.length).toBe(posts);
   });
 
   // Criterion 3: token in the system keychain, the file only as a declared fallback, LAB019_TOKEN as the alternative.

@@ -24,8 +24,11 @@ export interface SaveResult {
   note?: string;
 }
 
+/** The place where the login is kept could not be read (a locked keychain, a file with no permission): not the same as "no login". */
+export class StoreUnreadableError extends Error {}
+
 export interface CredentialStore {
-  /** Stored credentials for the server `host`, or `undefined` when there is no login. */
+  /** Stored credentials for the server `host`, or `undefined` when there is no login. Throws StoreUnreadableError when it cannot tell. */
   load(host: string): Promise<StoredCredentials | undefined>;
   /** Saves and says WHERE it went (the keychain, or the declared fallback: a file). */
   save(host: string, credentials: StoredCredentials): Promise<SaveResult>;
@@ -113,8 +116,8 @@ export class FileStore implements CredentialStore {
   async load(host: string) {
     try {
       return (await this.readAll())[host];
-    } catch {
-      return undefined; // unreadable counts as no login here; `save` refuses to overwrite it
+    } catch (error) {
+      throw new StoreUnreadableError((error as Error).message);
     }
   }
 
@@ -151,14 +154,14 @@ export class KeychainStore implements CredentialStore {
   async load(host: string) {
     try {
       return parse(this.entry(host).getPassword());
-    } catch {
+    } catch (error) {
       // Locked, or refusing this program (the macOS keychain asks per binary): the file store still gets a look,
       // and the person is told once on stderr, since "not signed in" would be a misleading answer.
       if (!KeychainStore.warned) {
         KeychainStore.warned = true;
         process.stderr.write("lab019-mcp: warning: the system keychain could not be read; run `npx lab019-mcp login` again if you are not signed in.\n");
       }
-      return undefined;
+      throw new StoreUnreadableError(`the system keychain could not be read (${(error as Error).message.slice(0, 80)})`);
     }
   }
   private static warned = false;
@@ -194,7 +197,17 @@ export class DefaultStore implements CredentialStore {
 
   async load(host: string) {
     const keychain = await this.getKeychain();
-    return (await keychain?.load(host)) ?? (await this.file.load(host));
+    let unreadable: StoreUnreadableError | undefined;
+    try {
+      const found = await keychain?.load(host);
+      if (found) return found;
+    } catch (error) {
+      if (!(error instanceof StoreUnreadableError)) throw error;
+      unreadable = error;
+    }
+    const fromFile = await this.file.load(host);
+    if (!fromFile && unreadable) throw unreadable; // it may well be in the keychain we could not read: not "signed out"
+    return fromFile;
   }
 
   async save(host: string, credentials: StoredCredentials): Promise<SaveResult> {
@@ -202,7 +215,7 @@ export class DefaultStore implements CredentialStore {
     if (keychain) {
       try {
         const saved = await keychain.save(host, credentials);
-        await this.file.clear(host); // a stale copy in the file would outlive a logout from the keychain
+        await this.file.clear(host).catch(() => undefined); // a stale copy in the file would outlive a logout from the keychain
         return saved;
       } catch {
         const saved = await this.file.save(host, credentials);

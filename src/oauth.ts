@@ -74,15 +74,24 @@ export async function discoverEndpoints(baseUrl: string, pkg: string, fetchImpl:
     const probe = await fetchImpl(resource, guarded({ headers: { Accept: "application/json" } }));
     if (probe.status === 404) throw new OAuthError(`Unknown package ${JSON.stringify(pkg)}: ${resource.host} has no package with that name.`);
     const hint = /resource_metadata="([^"]+)"/.exec(probe.headers.get("www-authenticate") ?? "")?.[1];
-    if (hint) metadataUrl = requireSecure(hint, "resource metadata address", local);
+    if (hint) {
+      metadataUrl = requireSecure(hint, "resource metadata address", local);
+      if (metadataUrl.origin !== resource.origin) throw new OAuthError(`The resource metadata of ${resource.host} points to another server (${metadataUrl.host}).`);
+    }
     await probe.body?.cancel().catch(() => undefined);
   } catch (error) {
     if (error instanceof OAuthError) throw error;
     // the well-known address below is the standard fallback
   }
   const resourceMetadata = await getJson(fetchImpl, metadataUrl, "protected-resource metadata");
-  if (typeof resourceMetadata.resource === "string" && new URL(resourceMetadata.resource).origin !== resource.origin) {
-    throw new OAuthError(`The protected-resource metadata is for another server than ${resource.host}.`);
+  let declared: URL | undefined;
+  try {
+    declared = new URL(String(resourceMetadata.resource));
+  } catch {
+    declared = undefined;
+  }
+  if (!declared || declared.origin !== resource.origin) {
+    throw new OAuthError(`The protected-resource metadata is not for ${resource.host}.`);
   }
   const servers = resourceMetadata.authorization_servers;
   const issuerRaw = Array.isArray(servers) ? servers[0] : undefined;
@@ -251,7 +260,10 @@ export async function refreshTokens(
   now: () => number = Date.now,
 ): Promise<StoredCredentials> {
   if (!credentials.refresh_token) throw new RefreshRejectedError(0);
-  requireSecure(credentials.token_endpoint, "token endpoint");
+  const tokenUrl = requireSecure(credentials.token_endpoint, "token endpoint");
+  if (credentials.issuer && tokenUrl.origin !== new URL(credentials.issuer).origin) {
+    throw new OAuthError("The saved token endpoint is not on the issuer's server: sign in again.");
+  }
   const result = await postToken(
     credentials.token_endpoint,
     { grant_type: "refresh_token", refresh_token: credentials.refresh_token, client_id: credentials.client_id },

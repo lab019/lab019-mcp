@@ -66,7 +66,13 @@ export async function runCommand(name: CommandName, args: string[], ctx: Command
   // status: where the login is and until when; never the token
   const env = ctx.env ?? process.env;
   if (env.LAB019_TOKEN?.trim()) ctx.out("LAB019_TOKEN is set: it is used before any saved session.");
-  const stored = await ctx.store.load(host);
+  let stored: Awaited<ReturnType<typeof ctx.store.load>>;
+  try {
+    stored = await ctx.store.load(host);
+  } catch (error) {
+    ctx.out(`Cannot read the saved session: ${(error as Error).message}`);
+    return 1;
+  }
   if (!stored) {
     ctx.out(`No saved session for ${host}. Run \`npx lab019-mcp login\`.`);
     return env.LAB019_TOKEN?.trim() ? 0 : 1;

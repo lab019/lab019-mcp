@@ -57,6 +57,11 @@ const PAGE = (title: string, text: string) =>
   `<!doctype html><meta charset="utf-8"><title>${title}</title><body style="font-family:system-ui;max-width:32rem;margin:4rem auto;padding:0 1rem"><h1>${title}</h1><p>${text}</p>`;
 
 /** Reads the `code` out of what the person pasted: the whole address, or just the code. Checks `state` when there is one. */
+/** What the browser sent as `error`, reduced to a printable code (no escape sequences or line breaks). */
+function safeErrorCode(value: string): string {
+  return /^[A-Za-z0-9_]{1,40}$/.test(value) ? value : "error";
+}
+
 export function codeFromPasted(pasted: string, expectedState: string): string {
   const text = pasted.trim();
   if (!text) throw new OAuthError("Nothing was pasted.");
@@ -68,7 +73,7 @@ export function codeFromPasted(pasted: string, expectedState: string): string {
     throw new OAuthError("That is not a valid address.");
   }
   const error = url.searchParams.get("error");
-  if (error) throw new OAuthError(`The sign-in was refused: ${error.slice(0, 80)}.`);
+  if (error) throw new OAuthError(`The sign-in was refused: ${safeErrorCode(error)}.`);
   if (url.searchParams.get("state") !== expectedState) {
     throw new OAuthError("The pasted address does not belong to this sign-in (state mismatch): start `login` again.");
   }
@@ -104,7 +109,7 @@ function waitForCallback(
     const received = url.searchParams.get("code");
     if (error || !received) {
       send(400, PAGE("Sign-in refused", "You can close this tab and go back to the terminal."));
-      rejectCode(new OAuthError(`The sign-in was refused${error ? `: ${error.slice(0, 80)}` : ""}.`));
+      rejectCode(new OAuthError(`The sign-in was refused${error ? `: ${safeErrorCode(error)}` : ""}.`));
       return;
     }
     send(200, PAGE("Signed in to Lab019", "You can close this tab and go back to the terminal."));

@@ -217,17 +217,8 @@ describe("the bridge with a saved session", () => {
 
     // the access token stops being valid, the refresh still works: the next call renews and goes through
     edge.validTokens.delete(saved.access_token);
-    const renewedToken = "at-renewed-by-bridge";
-    edge.validTokens.add(renewedToken);
-    // the edge accepts whatever the fake OAuth issues next
-    oauth.issued.length = 0;
-    const originalAdd = edge.validTokens.add.bind(edge.validTokens);
-    const watcher = setInterval(() => oauth.issued.forEach((t) => originalAdd(t)), 5);
-    try {
-      expect((await client.callTool({ name: "ping", arguments: { text: "x" } })).content).toEqual([{ type: "text", text: "pong:x" }]);
-    } finally {
-      clearInterval(watcher);
-    }
+    oauth.onIssue = (token) => edge.validTokens.add(token); // the edge accepts whatever the sign-in server issues next
+    expect((await client.callTool({ name: "ping", arguments: { text: "x" } })).content).toEqual([{ type: "text", text: "pong:x" }]);
     expect(oauth.seen.tokenForms.at(-1)?.get("grant_type")).toBe("refresh_token");
 
     // the platform revokes the connection: access token and refresh token stop working

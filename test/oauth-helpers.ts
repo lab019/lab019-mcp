@@ -18,6 +18,8 @@ export interface FakeOAuth {
   validRefreshTokens: Set<string>;
   /** Access tokens issued so far, in order. */
   issued: string[];
+  /** Called with every access token issued (lets a test make an edge accept it at once). */
+  onIssue?: (accessToken: string) => void;
   /** The access token of the last issue. */
   lastAccessToken(): string;
   close(): Promise<void>;
@@ -50,6 +52,7 @@ export async function startFakeOAuth(): Promise<FakeOAuth> {
     const refresh = `rt-${randomBytes(6).toString("hex")}`;
     validRefreshTokens.add(refresh);
     issued.push(access);
+    fake.onIssue?.(access);
     return { access_token: access, refresh_token: refresh, expires_in: state.expiresIn, token_type: "bearer", client_id: clientId };
   };
 
@@ -122,7 +125,7 @@ export async function startFakeOAuth(): Promise<FakeOAuth> {
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  return {
+  const fake: FakeOAuth = {
     baseUrl: origin,
     issuer: `${origin}/auth/v1`,
     seen,
@@ -141,4 +144,5 @@ export async function startFakeOAuth(): Promise<FakeOAuth> {
         server.closeAllConnections();
       }),
   };
+  return fake;
 }

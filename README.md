@@ -64,9 +64,20 @@ Both buttons register `npx -y lab019-mcp campaigns` (change `campaigns` to anoth
 
 Download `lab019-mcp-<version>.mcpb` from the release, open it with Claude Desktop, and enter the token and the package (optionally, the folders allowed for upload). CI builds the file with `./scripts/pack-mcpb.sh`.
 
+## Claude plugin
+
+This repository is also a Claude plugin and marketplace. It connects Claude to `https://mcp.lab019.ai/` (sign in to Lab019 in the browser, no token to paste) and adds two skills: `build-specialist` and `build-campaign`, which point the agent to the server's `build_specialist` / `build_campaign` prompts and guides.
+
+```
+/plugin marketplace add lab019/lab019-mcp
+/plugin install lab019@lab019
+```
+
+Files: [`.claude-plugin/plugin.json`](.claude-plugin/plugin.json), [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json), [`.mcp.json`](.mcp.json), [`skills/`](skills). The skills keep no rules of their own: the server is the source of truth.
+
 ## MCP Registry
 
-The server is listed in the official MCP Registry as `io.github.lab019/lab019-mcp` (see [`server.json`](server.json)). Each release is published to npm and then to the registry by the release workflow, using GitHub Actions OIDC: no secret and no key is stored. The tag, `package.json`, `manifest.json` and `server.json` must carry the same version. `package.json` declares `mcpName`, which the registry checks against the published npm package.
+The server is listed in the official MCP Registry as `io.github.lab019/lab019-mcp` (see [`server.json`](server.json)), now with the remote `https://mcp.lab019.ai/` (streamable HTTP, OAuth) next to the npm bridge. Each release is published to npm and then to the registry by the release workflow, using GitHub Actions OIDC: no secret and no key is stored. The tag, `package.json`, `manifest.json` and `server.json` must carry the same version. `package.json` declares `mcpName`, which the registry checks against the published npm package.
 
 ## Development
 

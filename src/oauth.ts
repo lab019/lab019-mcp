@@ -78,6 +78,10 @@ export async function discoverEndpoints(baseUrl: string, pkg: string, fetchImpl:
   } catch {
     meta = await getJson(fetchImpl, new URL(`${issuer.href.replace(/\/+$/, "")}/.well-known/oauth-authorization-server`), "authorization server metadata");
   }
+  // RFC 8414 §3.3: the issuer the metadata names must be the one it was fetched for (defense against mix-up)
+  if (typeof meta.issuer === "string" && meta.issuer.replace(/\/+$/, "") !== issuer.href.replace(/\/+$/, "")) {
+    throw new OAuthError("The authorization server metadata names a different issuer than the one it was found for.");
+  }
   const endpoint = (key: string): string => {
     const value = meta[key];
     if (typeof value !== "string") throw new OAuthError(`The authorization server does not advertise ${key}.`);
@@ -223,7 +227,10 @@ export async function refreshTokens(
     { grant_type: "refresh_token", refresh_token: credentials.refresh_token, client_id: credentials.client_id },
     fetchImpl,
   );
-  if (result.status >= 400 && result.status < 500) throw new RefreshRejectedError(result.status);
+  // 429 and 408 are the server being busy, not a refusal: the session may still be good
+  if (result.status >= 400 && result.status < 500 && result.status !== 429 && result.status !== 408) {
+    throw new RefreshRejectedError(result.status);
+  }
   if (!result.ok) throw new OAuthError(`The sign-in server could not renew the session (HTTP ${result.status}); try again.`);
   const { client_id, token_endpoint, issuer } = credentials; // not the whole object: the old tokens must not come along
   return toCredentials(result.body, { client_id, token_endpoint, issuer }, credentials.refresh_token, now);

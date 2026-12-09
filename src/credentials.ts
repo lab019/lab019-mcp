@@ -93,6 +93,7 @@ export class FileStore implements CredentialStore {
 
   private async writeAll(all: Record<string, StoredCredentials>): Promise<void> {
     await mkdir(dirname(this.path), { recursive: true, mode: 0o700 });
+    await chmod(dirname(this.path), 0o700).catch(() => undefined); // a folder that already existed keeps its old mode otherwise
     const temporary = `${this.path}.${process.pid}.tmp`;
     await writeFile(temporary, JSON.stringify(all, null, 2), { mode: 0o600 });
     await chmod(temporary, 0o600).catch(() => undefined);

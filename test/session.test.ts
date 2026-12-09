@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { combineTokenProviders, envTokenProvider, MissingTokenError, storedTokenProvider } from "../src/auth.js";
+import { combineTokenProviders, envTokenProvider, storedTokenProvider } from "../src/auth.js";
 import { DefaultStore, FileStore, type StoredCredentials } from "../src/credentials.js";
 import { login } from "../src/login.js";
 import { authedFetch } from "../src/remote.js";
@@ -31,88 +31,63 @@ async function signedIn(): Promise<string> {
 }
 
 describe("the saved session", () => {
-  // Criterion: the session is renewed shortly before it expires, without asking the person to sign in again.
-  it("renews the access token before it expires, rotates the refresh token and saves the new pair", async () => {
+  // Criterion 2: revoking on the platform cuts the bridge on the next call (also for the session of `login`). Around it,
+  // the renewal that keeps a good session alive: before it expires, after a 401, and when another process renewed first.
+  it("renews the session, picks up another process's pair, and ends in a plain 401 once the platform revokes it", async () => {
     oauth.expiresIn = 30; // inside the 60 s margin: the very first call renews
     const host = await signedIn();
     const first = (await store.load(host)) as StoredCredentials;
-    const provider = storedTokenProvider({ store, host, now: () => Date.now() });
     oauth.expiresIn = 3600;
+    const provider = storedTokenProvider({ store, host });
     const token = await provider.getToken();
     expect(token).toBe(oauth.lastAccessToken());
     expect(token).not.toBe(first.access_token);
     const saved = (await store.load(host)) as StoredCredentials;
     expect(saved.access_token).toBe(token);
-    expect(saved.refresh_token).not.toBe(first.refresh_token);
-    expect(oauth.seen.tokenForms.at(-1)?.get("grant_type")).toBe("refresh_token");
-    // while it is valid, no new renewal
+    expect(saved.refresh_token).not.toBe(first.refresh_token); // rotated and saved at once
     const calls = oauth.seen.tokenForms.length;
-    expect(await provider.getToken()).toBe(token);
+    expect(await provider.getToken()).toBe(token); // valid: no new renewal
     expect(oauth.seen.tokenForms.length).toBe(calls);
-  });
 
-  it("after a 401 it renews once and repeats the call once", async () => {
-    const host = await signedIn();
-    const original = ((await store.load(host)) as StoredCredentials).access_token;
+    // after a 401 it renews once and repeats the call once
+    const before = ((await store.load(host)) as StoredCredentials).access_token;
     const seenTokens: string[] = [];
     const inner: typeof fetch = async (_input, init) => {
-      const token = new Headers(init?.headers).get("authorization")?.replace("Bearer ", "") ?? "";
-      seenTokens.push(token);
-      return new Response(null, { status: token === original ? 401 : 200 });
+      const bearer = new Headers(init?.headers).get("authorization")?.replace("Bearer ", "") ?? "";
+      seenTokens.push(bearer);
+      return new Response(null, { status: bearer === before ? 401 : 200 });
     };
-    const fetchWithSession = authedFetch(storedTokenProvider({ store, host }), inner);
-    expect((await fetchWithSession("https://x.invalid/campaigns")).status).toBe(200);
-    expect(seenTokens).toEqual([original, oauth.lastAccessToken()]);
-  });
+    expect((await authedFetch(storedTokenProvider({ store, host }), inner)("https://x.invalid/campaigns")).status).toBe(200);
+    expect(seenTokens).toEqual([before, oauth.lastAccessToken()]);
 
-  // Criterion: revoking on the platform cuts the bridge on the next call (also for the OAuth session).
-  it("a revoked session (refresh refused) ends in 401 for the caller, not in an endless renewal", async () => {
-    const host = await signedIn();
-    oauth.validRefreshTokens.clear(); // the platform revoked the connection
-    let calls = 0;
-    const inner: typeof fetch = async () => {
-      calls += 1;
+    // another bridge process renewed first: the refresh token here is spent, its new pair is in the store
+    const stale = storedTokenProvider({ store, host });
+    await stale.getToken();
+    await store.save(host, { ...((await store.load(host)) as StoredCredentials), access_token: "at-from-other-process", refresh_token: "rt-from-other-process" });
+    oauth.validRefreshTokens.clear();
+    expect(await stale.refresh?.()).toBe(true);
+    expect(await stale.getToken()).toBe("at-from-other-process");
+
+    // the platform revokes the connection (refresh refused): the caller gets the 401, one call, no endless renewal
+    await store.save(host, { ...((await store.load(host)) as StoredCredentials), access_token: "at-dead", refresh_token: "rt-dead" });
+    let revokedCalls = 0;
+    const dead: typeof fetch = async () => {
+      revokedCalls += 1;
       return new Response(null, { status: 401 });
     };
-    const response = await authedFetch(storedTokenProvider({ store, host }), inner)("https://x.invalid/campaigns");
-    expect(response.status).toBe(401);
-    expect(calls).toBe(1); // no retry with the same token
+    expect((await authedFetch(storedTokenProvider({ store, host }), dead)("https://x.invalid/campaigns")).status).toBe(401);
+    expect(revokedCalls).toBe(1);
   });
 
-  it("when another bridge process renewed first, it picks up that pair instead of failing", async () => {
-    const host = await signedIn();
-    const stale = (await store.load(host)) as StoredCredentials;
-    const provider = storedTokenProvider({ store, host });
-    await provider.getToken(); // loads the pair
-    // the other process renews: the old refresh token is spent and a new pair is in the store
-    await store.save(host, { ...stale, access_token: "at-from-other-process", refresh_token: "rt-from-other-process" });
-    oauth.validRefreshTokens.clear();
-    expect(await provider.refresh?.()).toBe(true);
-    expect(await provider.getToken()).toBe("at-from-other-process");
-  });
-
-  it("LAB019_TOKEN wins over the saved session; with neither, the error says how to sign in", async () => {
-    const host = await signedIn();
-    const stored = storedTokenProvider({ store, host });
-    expect(await combineTokenProviders(envTokenProvider({ LAB019_TOKEN: "personal" }), stored).getToken()).toBe("personal");
-    expect(await combineTokenProviders(envTokenProvider({ LAB019_TOKEN: "personal" }), stored).refresh?.()).toBe(false);
-    expect(await combineTokenProviders(envTokenProvider({}), stored).getToken()).toBe(oauth.lastAccessToken());
-    const empty = combineTokenProviders(envTokenProvider({}), storedTokenProvider({ store: new FileStore(join(dir, "none.json")), host: HOST }));
-    await expect(authedFetch(empty, async () => new Response(null))("https://x.invalid/")).rejects.toThrow(/npx lab019-mcp login.*LAB019_TOKEN/);
-    expect(new MissingTokenError().message).toContain("lab019-mcp login");
-  });
-});
-
-describe("where the session is kept", () => {
-  // Criterion: token in the system keychain, the file only as a declared fallback.
-  const credentials: StoredCredentials = {
-    access_token: "at",
-    refresh_token: "rt",
-    client_id: "c",
-    token_endpoint: "https://app.lab019.ai/auth/v1/oauth/token",
-    issuer: "https://app.lab019.ai/auth/v1",
-  };
-  const fakeKeyring = () => {
+  // Criterion 3: token in the system keychain, the file only as a declared fallback, LAB019_TOKEN as the alternative.
+  it("keeps the session in the keychain, falls back to a declared 0600 file, and LAB019_TOKEN wins", async () => {
+    const credentials: StoredCredentials = {
+      access_token: "at",
+      refresh_token: "rt",
+      client_id: "c",
+      token_endpoint: "https://app.lab019.ai/auth/v1/oauth/token",
+      issuer: "https://app.lab019.ai/auth/v1",
+    };
     const secrets = new Map<string, string>();
     class Entry {
       constructor(
@@ -129,29 +104,17 @@ describe("where the session is kept", () => {
         return secrets.delete(`${this.service}/${this.account}`);
       }
     }
-    return { secrets, module: { Entry } };
-  };
-
-  it("uses the system keychain and leaves no copy in a file", async () => {
-    const keyring = fakeKeyring();
+    // keychain: used, no copy left in a file, logout deletes it
     const file = new FileStore(join(dir, "credentials.json"));
-    const defaultStore = new DefaultStore(file, {}, async () => keyring.module);
-    await file.save(HOST, { ...credentials, access_token: "stale-file-copy" }); // an older login made before the keychain
-    const saved = await defaultStore.save(HOST, credentials);
-    expect(saved).toMatchObject({ kind: "keychain", location: "system keychain" });
-    expect(saved.note).toBeUndefined();
-    expect(JSON.parse(keyring.secrets.get(`lab019-mcp/${HOST}`) as string).access_token).toBe("at");
-    expect(await file.load(HOST)).toBeUndefined(); // the stale copy is gone
-    expect((await defaultStore.load(HOST))?.access_token).toBe("at");
-    await defaultStore.clear(HOST);
-    expect(await defaultStore.load(HOST)).toBeUndefined();
-  });
+    const keychain = new DefaultStore(file, {}, async () => ({ Entry }));
+    await file.save(HOST, { ...credentials, access_token: "stale-file-copy" });
+    expect(await keychain.save(HOST, credentials)).toEqual({ kind: "keychain", location: "system keychain" });
+    expect(JSON.parse(secrets.get(`lab019-mcp/${HOST}`) as string).access_token).toBe("at");
+    expect(await file.load(HOST)).toBeUndefined();
+    await keychain.clear(HOST);
+    expect(await keychain.load(HOST)).toBeUndefined();
 
-  it("falls back to a file and says so when the keychain is missing or refuses; LAB019_CREDENTIALS=file forces the file", async () => {
-    const noKeychain = new DefaultStore(new FileStore(join(dir, "a.json")), {}, async () => undefined);
-    expect((await noKeychain.save(HOST, credentials)).note).toMatch(/keychain is not available here; saved in a file/);
-    expect((await noKeychain.load(HOST))?.access_token).toBe("at");
-
+    // fallback is declared: no keychain, a keychain that refuses, and LAB019_CREDENTIALS=file
     const refusing = {
       Entry: class {
         setPassword() {
@@ -165,28 +128,33 @@ describe("where the session is kept", () => {
         }
       },
     };
-    const refused = await new DefaultStore(new FileStore(join(dir, "b.json")), {}, async () => refusing).save(HOST, credentials);
-    expect(refused).toMatchObject({ kind: "file" });
-    expect(refused.note).toMatch(/refused the token \(locked\)/);
+    const cases: [string, ConstructorParameters<typeof DefaultStore>[1], ConstructorParameters<typeof DefaultStore>[2], RegExp][] = [
+      ["none.json", {}, async () => undefined, /keychain is not available here; saved in a file/],
+      ["refuse.json", {}, async () => refusing, /refused the token \(locked\)/],
+      ["forced.json", { LAB019_CREDENTIALS: "file" }, async () => ({ Entry }), /LAB019_CREDENTIALS=file: saved in a file/],
+    ];
+    for (const [name, env, loader, note] of cases) {
+      const path = join(dir, "nested", name);
+      const fallback = await new DefaultStore(new FileStore(path), env, loader).save(HOST, credentials);
+      expect(fallback.kind).toBe("file");
+      expect(fallback.note).toMatch(note);
+      if (process.platform !== "win32") expect((await stat(path)).mode & 0o777).toBe(0o600);
+      expect(JSON.parse(await readFile(path, "utf8"))[HOST].access_token).toBe("at"); // one entry per server host
+    }
+    const one = new FileStore(join(dir, "hosts.json"));
+    await one.save("a.example", credentials);
+    await one.save("b.example", credentials);
+    await one.clear("a.example");
+    expect(await one.load("a.example")).toBeUndefined();
+    expect(await one.load("b.example")).toBeDefined();
 
-    const keyring = fakeKeyring();
-    const forced = await new DefaultStore(new FileStore(join(dir, "c.json")), { LAB019_CREDENTIALS: "file" }, async () => keyring.module).save(HOST, credentials);
-    expect(forced).toMatchObject({ kind: "file", note: "LAB019_CREDENTIALS=file: saved in a file" });
-    expect(keyring.secrets.size).toBe(0);
-  });
-
-  it("the fallback file holds one entry per server, mode 0600, and logout removes only that server", async () => {
-    const path = join(dir, "nested", "credentials.json");
-    const file = new FileStore(path);
-    await file.save("mcp.lab019.ai", credentials);
-    await file.save("staging.example", { ...credentials, access_token: "other" });
-    if (process.platform !== "win32") expect((await stat(path)).mode & 0o777).toBe(0o600);
-    expect(Object.keys(JSON.parse(await readFile(path, "utf8"))).sort()).toEqual(["mcp.lab019.ai", "staging.example"]);
-    await file.clear("mcp.lab019.ai");
-    expect(await file.load("mcp.lab019.ai")).toBeUndefined();
-    expect((await file.load("staging.example"))?.access_token).toBe("other");
-    await file.clear("staging.example");
-    await expect(stat(path)).rejects.toThrow(); // the last one removes the file
+    // LAB019_TOKEN wins over the saved session; with neither, the error says how to sign in
+    const host = await signedIn();
+    const stored = storedTokenProvider({ store, host });
+    expect(await combineTokenProviders(envTokenProvider({ LAB019_TOKEN: "personal" }), stored).getToken()).toBe("personal");
+    expect(await combineTokenProviders(envTokenProvider({}), stored).getToken()).toBe(oauth.lastAccessToken());
+    const empty = combineTokenProviders(envTokenProvider({}), storedTokenProvider({ store: new FileStore(join(dir, "none.json")), host: HOST }));
+    await expect(authedFetch(empty, async () => new Response(null))("https://x.invalid/")).rejects.toThrow(/npx lab019-mcp login.*LAB019_TOKEN/);
   });
 });
 

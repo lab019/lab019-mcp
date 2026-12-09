@@ -7,5 +7,12 @@ stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 cp -R dist manifest.json package.json package-lock.json LICENSE README.md "$stage"/
 (cd "$stage" && npm ci --omit=dev --ignore-scripts --silent)
+# The keychain binary is an optional dependency per platform and npm only installs the one of this machine. The .mcpb is
+# one file for macOS, Windows and Linux (the session saved by `login` is read from the keychain of whoever runs it), so
+# the binaries of the platforms Claude Desktop runs on (macOS and Windows, x64 and arm64), same version as
+# `@napi-rs/keyring` declares, are added (~5 MB each); anywhere else (Linux) the session falls back to the file.
+(cd "$stage" && node -e 'const o=require("./node_modules/@napi-rs/keyring/package.json").optionalDependencies||{}; console.log(Object.entries(o).filter(([n])=>/-(darwin-(arm64|x64)|win32-(x64|arm64)-msvc)$/.test(n)).map(([n,v])=>n+"@"+v).join("\n"))' \
+  | xargs npm install --no-save --no-package-lock --ignore-scripts --force --silent)
+test "$(ls "$stage"/node_modules/@napi-rs | grep -c '^keyring-')" -eq 4 || { echo "the keychain binaries of the platforms are missing from the .mcpb" >&2; exit 1; }
 npx --yes @anthropic-ai/mcpb@2.1.2 validate "$stage/manifest.json"
 npx --yes @anthropic-ai/mcpb@2.1.2 pack "$stage" "${1:-lab019-mcp.mcpb}"

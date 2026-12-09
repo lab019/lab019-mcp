@@ -1,9 +1,12 @@
 import { MissingTokenError } from "./auth.js";
 
+export const AUTH_FAILED_MESSAGE =
+  "Lab019 session invalid, revoked or expired (HTTP 401): run `npx lab019-mcp login` again (or create a new personal token and update LAB019_TOKEN).";
+
 /** Short, safe message (no token, no signed URL) for an error coming from the remote or the transport. */
 export function describeRemoteError(error: unknown): string {
   if (isAuthError(error)) {
-    return "Lab019 token invalid, revoked or missing (HTTP 401): create a new personal token and update LAB019_TOKEN.";
+    return AUTH_FAILED_MESSAGE;
   }
   const message = error instanceof Error ? error.message : String(error);
   return `Could not reach Lab019: ${message.length > 300 ? `${message.slice(0, 300)}…` : message}`;

@@ -1,3 +1,4 @@
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
@@ -9,7 +10,14 @@ let edge: FakeEdge;
 afterEach(async () => edge?.close());
 
 function spawn(token: string | undefined, pkg = "campaigns", url?: string) {
-  const env: Record<string, string> = { PATH: process.env.PATH ?? "", LAB019_MCP_URL: url ?? edge.url };
+  // hermetic: never the developer's keychain or config folder
+  const env: Record<string, string> = {
+    PATH: process.env.PATH ?? "",
+    LAB019_MCP_URL: url ?? edge.url,
+    LAB019_CREDENTIALS: "file",
+    LAB019_CONFIG_DIR: tmpdir(),
+    HOME: tmpdir(),
+  };
   if (token) env.LAB019_TOKEN = token;
   return new StdioClientTransport({
     command: process.execPath,

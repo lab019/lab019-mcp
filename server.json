@@ -6,12 +6,12 @@
     "url": "https://github.com/lab019/lab019-mcp",
     "source": "github"
   },
-  "version": "0.3.1",
+  "version": "0.4.0",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "lab019-mcp",
-      "version": "0.3.1",
+      "version": "0.4.0",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"
@@ -42,9 +42,9 @@
       "environmentVariables": [
         {
           "name": "LAB019_TOKEN",
-          "description": "Lab019 personal token, read on every call.",
+          "description": "Lab019 personal token, read on every call. Optional: without it the session saved by \"npx lab019-mcp login\" is used.",
           "format": "string",
-          "isRequired": true,
+          "isRequired": false,
           "isSecret": true
         },
         {

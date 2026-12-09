@@ -39,14 +39,15 @@ Os argumentos são os pacotes de ferramentas a repassar. Escolha os que vai usar
 | `campaigns` | `https://mcp.lab019.ai/campaigns` | Disparos de mensagens para listas de contatos e seus resultados: criar e validar disparos, jornadas, agendamentos, lista de não contatar, leads bloqueados e relatórios por período. |
 | `builder` | `https://mcp.lab019.ai/builder` | Montar e ajustar os agentes da organização: especialistas, skills, servidores MCP e suas credenciais, jornadas de saída e de voz, modelos e perfis de roteamento. |
 | `channels` | `https://mcp.lab019.ai/channels` | Onde o agente conversa: WhatsApp (números, conexão, perfil), Telegram, chat do site, API pública, webhooks e a sua própria conta Twilio. |
-| `voice` | `https://mcp.lab019.ai/voice` | Voz: números, ligações de saída, ligações pelo WhatsApp, gravações, tronco SIP e o link "me ligue". |
 | `attendance` | `https://mcp.lab019.ai/attendance` | Atendimento humano: fila, pedidos e conversas, equipe, retornos agendados, encerramento de conversas, revisão de etiquetas e relatórios por período. |
 | `knowledge` | `https://mcp.lab019.ai/knowledge` | O que o agente sabe: base de arquivos, o cérebro da organização, memória do especialista, busca e leitura na web e o manual do Lab019. |
 | `data` | `https://mcp.lab019.ai/data` | Os dados da organização: estrutura e registros das coleções e fontes de análise. |
-| `content` | `https://mcp.lab019.ai/content` | Conteúdo para as conversas: artefatos, imagens, listas e gráficos. |
+| `content` | `https://mcp.lab019.ai/content` | Conteúdo para as conversas: artefatos e conversão de arquivos. |
 | `routines` | `https://mcp.lab019.ai/routines` | O que roda sozinho: agendamentos e a caixa de entrada da Operação. |
 | `account` | `https://mcp.lab019.ai/account` | Administração da conta: membros, saldo e uso, tetos de custo, segredos da organização, conexões Google e Microsoft, contas filhas, assinatura, auditoria e pedidos de titulares de dados. |
 | `essentials` | `https://mcp.lab019.ai/essentials` | O básico que sustenta o agente: controle da conversa, mensagem ao contato da conversa e utilidades. |
+
+Os outros pacotes são de instalação manual e não são oferecidos aqui; veja o manual do Lab019.
 
 A ponte não decide quais pacotes existem (a lista acima é só uma dica para a ajuda e para as mensagens de erro): quem decide é o servidor, então um pacote novo funciona sem versão nova deste. O que cada pacote oferece depende do seu papel na organização.
 

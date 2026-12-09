@@ -20,14 +20,13 @@
         {
           "type": "positional",
           "valueHint": "package",
-          "description": "Lab019 tool package to forward (one or more, space separated): campaigns, builder, channels, voice, attendance, knowledge, data, content, routines, account, essentials.",
+          "description": "Lab019 tool package to forward (one or more, space separated): campaigns, builder, channels, attendance, knowledge, data, content, routines, account, essentials.",
           "isRequired": true,
           "default": "campaigns",
           "choices": [
             "campaigns",
             "builder",
             "channels",
-            "voice",
             "attendance",
             "knowledge",
             "data",

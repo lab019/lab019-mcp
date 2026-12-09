@@ -39,14 +39,15 @@ The arguments are the tool packages to forward. Pick the ones you need:
 | `campaigns` | `https://mcp.lab019.ai/campaigns` | Message dispatches to contact lists and their results: create and validate dispatches, journeys, schedules, the do-not-contact list, blocked leads and reports by period. |
 | `builder` | `https://mcp.lab019.ai/builder` | Build and tune the organization's agents: specialists, skills, MCP servers and their credentials, outbound and voice journeys, models and routing profiles. |
 | `channels` | `https://mcp.lab019.ai/channels` | Where the agent talks: WhatsApp (numbers, connection, profile), Telegram, site chat, public API, webhooks and your own Twilio account. |
-| `voice` | `https://mcp.lab019.ai/voice` | Voice: numbers, outbound calls, WhatsApp calls, call recordings, SIP trunk and the call-me link. |
 | `attendance` | `https://mcp.lab019.ai/attendance` | Human support: queue, requests and conversations, team, scheduled callbacks, closing conversations, tagging review and reports by period. |
 | `knowledge` | `https://mcp.lab019.ai/knowledge` | What the agent knows: file base, the organization's brain, specialist memory, web search and reading, and the Lab019 manual. |
 | `data` | `https://mcp.lab019.ai/data` | The organization's data: collection structure and records, and analysis sources. |
-| `content` | `https://mcp.lab019.ai/content` | Content for conversations: artifacts, images, lists and charts. |
+| `content` | `https://mcp.lab019.ai/content` | Content for conversations: artifacts and file conversion. |
 | `routines` | `https://mcp.lab019.ai/routines` | What runs on its own: schedules and the Operation inbox. |
 | `account` | `https://mcp.lab019.ai/account` | Account administration: members, wallet balance and usage, cost caps, organization secrets, Google and Microsoft connections, child accounts, subscription, audit and data-subject requests. |
 | `essentials` | `https://mcp.lab019.ai/essentials` | The basics that support the agent: conversation control, messaging the conversation's contact and utilities. |
+
+The other packages are installed by hand and are not offered here; see the Lab019 manual.
 
 The bridge does not decide which packages exist (the list above is only a hint for help and error messages): the server does, so a new package works with no new release of this one. A package the server does not assemble (yet) fails at start with `Unknown package "<name>"` and the known packages. What each package exposes depends on your role in the organization.
 

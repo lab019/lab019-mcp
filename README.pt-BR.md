@@ -4,6 +4,8 @@
 
 Ponte stdio aberta para o servidor MCP público do Lab019 (`https://mcp.lab019.ai/<pacote>`). Ela só repassa para o servidor: **nenhuma regra e nenhuma lista de ferramentas no código**. Uma ferramenta nova no servidor aparece sem lançar versão nova deste pacote. O portão, a confirmação em dois passos, o teto, o limite por organização e a trava de envio em massa continuam todos no servidor.
 
+**O que é o Lab019?** Uma plataforma de agentes de IA que atendem os seus clientes no WhatsApp (API oficial da Meta), por voz e telefone e no chat do site, com a sua equipe assumindo na mesma fila quando precisa. **Ainda não tem conta?** [Teste grátis por 14 dias](https://app.lab019.ai/signup?utm_source=github&utm_medium=readme&utm_campaign=mcp) (sem cartão; já vem com um número de WhatsApp e de voz para testar) ou [veja em dois minutos um agente criado a partir do seu site](https://agente-rapido.lab019.chat/?utm_source=github&utm_medium=readme&utm_campaign=mcp).
+
 A maioria dos aplicativos fala HTTP (streamable) direto com `mcp.lab019.ai` e **não precisa** deste pacote. Use-o para:
 
 - **Planilha de contatos no seu computador:** `upload_contacts(caminho)` lê um CSV/XLSX do seu computador e envia direto ao Lab019, sem passar milhares de linhas pelo contexto do modelo.

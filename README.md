@@ -4,6 +4,8 @@
 
 Open stdio bridge to Lab019's public MCP server (`https://mcp.lab019.ai/<package>`). It only forwards to the server: **no rules and no tool list in the code**. A new remote tool shows up without a new release of this package. The gate, the two-step confirmation, caps, the per-organization limit and the mass-send lock all stay on the server.
 
+**What is Lab019?** A platform of AI agents that answer customers on WhatsApp (official Meta API), by voice and phone, and in your site chat, with your team taking over in the same queue when needed. **No account yet?** [Start a free 14-day trial](https://app.lab019.ai/signup?utm_source=github&utm_medium=readme&utm_campaign=mcp) (no credit card; it comes with a WhatsApp and a voice number to test) or [see your agent built from your website in two minutes](https://agente-rapido.lab019.chat/?utm_source=github&utm_medium=readme&utm_campaign=mcp).
+
 Most clients talk streamable HTTP to `mcp.lab019.ai` directly and **do not need** this package. Use it for:
 
 - **Local contact spreadsheets:** `upload_contacts(path)` reads a CSV/XLSX from your computer and uploads it straight to Lab019, keeping thousands of rows out of the model's context.
